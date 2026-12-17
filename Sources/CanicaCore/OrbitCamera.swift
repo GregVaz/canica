@@ -25,7 +25,7 @@ public struct OrbitCamera: Equatable, Sendable {
     }
 
     /// The user's own view of the mouse on the desk: from behind and above, a little to the left.
-    public static let start = OrbitCamera(yaw: 0.4, pitch: 1.1)
+    public static let start = OrbitCamera(yaw: 0.4, pitch: 0.95)
 
     /// Dragging right turns the model as if it were pushed by a finger; dragging down shows more of its top.
     public mutating func drag(dx: Double, dy: Double) {
