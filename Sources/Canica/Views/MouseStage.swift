@@ -16,13 +16,16 @@ struct MouseStage: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
 
-    @ViewState private var camera = OrbitCamera.start
-    @ViewState private var dragOrigin: OrbitCamera?
-    @ViewState private var reset: Task<Void, Never>?
+    @ViewState private var input = StageInput()
+    @ViewState private var resizing = ResizeSettling()
     private let host = MouseModelHost.shared
 
     /// Distance, in points, within which a click on the model picks a control.
     fileprivate static let pickRadius: CGFloat = 24
+    /// A control that shows less than this is hidden behind the model or turned away: its dot cannot be picked.
+    static let pickableVisibility = 0.5
+    /// How long a size must hold still, in seconds, before the final picture replaces the draft.
+    private static let settleDelay = 0.15
 
     var body: some View {
         GeometryReader { proxy in
@@ -39,8 +42,8 @@ struct MouseStage: View {
                         .allowsHitTesting(false)
                     ForEach(mouse.controls, id: \.self) { control in
                         if let anchor = ErgoLayout.controlPoints[control] {
-                            let position = camera.project(anchor.point.doubles, in: size)
-                            let visibility = Self.visibility(of: anchor, camera: camera)
+                            let position = input.camera.project(anchor.point.doubles, in: size)
+                            let visibility = Self.visibility(of: anchor, camera: input.camera, heights: host.heights[control])
                             ControlDot(control: control, isLit: litControls.contains(control),
                                        isSelected: selectedControl == control, reduceMotion: reduceMotion,
                                        visibility: visibility)
@@ -51,46 +54,40 @@ struct MouseStage: View {
             }
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
-            .gesture(turn)
-            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { _ in goHome() })
-            .simultaneousGesture(SpatialTapGesture().onEnded { pick(at: $0.location, in: size) })
-            .task(id: renderKey(size)) { host.request(request(size)) }
-            .onDisappear { reset?.cancel() }
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { input.moved(by: $0.translation) }
+                .onEnded { value in input.released(at: value.startLocation) { pick(at: $0, in: size) } })
+            .task(id: request(size)) { await show(request(size), size: size) }
+            .onDisappear { input.stop() }
         }
         .accessibilityHidden(true)
     }
 
     // MARK: Rendering
 
-    private struct RenderKey: Equatable {
-        var size: CGSize
-        var scale: CGFloat
-        var camera: OrbitCamera
-        var lit: Set<Control>
-        var selected: Control?
-        var dark: Bool
-        var contrast: ColorSchemeContrast
-        var epoch: Int
-        var isTurning: Bool
-    }
-
-    private func renderKey(_ size: CGSize) -> RenderKey {
-        RenderKey(size: size, scale: displayScale, camera: camera, lit: isPaused ? [] : litControls, selected: selectedControl,
-                  dark: colorScheme == .dark, contrast: contrast, epoch: host.epoch, isTurning: isTurning)
-    }
-
-    private var isTurning: Bool { dragOrigin != nil || reset != nil }
-
-    private static func pixels(_ points: CGFloat, _ scale: CGFloat) -> CGFloat { CGFloat(max(Int((points * scale).rounded()), 1)) }
-
     private func request(_ size: CGSize) -> RenderRequest {
-        RenderRequest(camera: camera, width: Int(Self.pixels(size.width, displayScale)),
+        RenderRequest(camera: input.camera, width: Int(Self.pixels(size.width, displayScale)),
                       height: Int(Self.pixels(size.height, displayScale)),
                       lit: isPaused ? [] : litControls, selected: selectedControl,
                       appearance: colorScheme == .dark ? .dark : .light,
                       accent: Self.accent(dark: colorScheme == .dark, highContrast: contrast == .increased),
-                      isDraft: isTurning)
+                      epoch: host.epoch, isDraft: input.isTurning)
     }
+
+    /// A size that is still changing gets drafts; the final picture comes when it has held still for a moment.
+    private func show(_ asked: RenderRequest, size: CGSize) async {
+        if resizing.isResizing(to: size) {
+            var draft = asked
+            draft.isDraft = true
+            host.request(draft)
+            try? await Task.sleep(for: .seconds(Self.settleDelay))
+            if Task.isCancelled { return }
+        }
+        resizing.settle(size)
+        host.request(asked)
+    }
+
+    private static func pixels(_ points: CGFloat, _ scale: CGFloat) -> CGFloat { CGFloat(max(Int((points * scale).rounded()), 1)) }
 
     /// The accent of the interface, resolved for the appearance the model is drawn in.
     private static func accent(dark: Bool, highContrast: Bool) -> CGColor {
@@ -105,55 +102,21 @@ struct MouseStage: View {
         return resolved
     }
 
-    // MARK: Turning
-
-    private var turn: some Gesture {
-        DragGesture(minimumDistance: 3)
-            .onChanged { value in
-                reset?.cancel()
-                reset = nil
-                let origin = dragOrigin ?? camera
-                dragOrigin = origin
-                var turned = origin
-                turned.drag(dx: Double(value.translation.width), dy: Double(value.translation.height))
-                camera = turned
-            }
-            .onEnded { _ in dragOrigin = nil }
-    }
-
-    /// Back to the starting view: animated, unless Reduce Motion is on.
-    private func goHome() {
-        reset?.cancel()
-        let from = camera, home = OrbitCamera.start
-        guard !reduceMotion else {
-            camera = home
-            return
-        }
-        reset = Task { @MainActor in
-            let steps = 24
-            for step in 1...steps {
-                try? await Task.sleep(for: .milliseconds(14))
-                if Task.isCancelled { return }
-                let t = Double(step) / Double(steps)
-                let eased = 1 - pow(1 - t, 3)
-                camera = from.turning(to: home, progress: eased)
-            }
-            camera = home
-            reset = nil
-        }
-    }
-
     // MARK: Picking
 
     private func pick(at location: CGPoint, in size: CGSize) {
-        if let control = Self.control(at: location, camera: camera, size: size, among: mouse.controls) { onSelect(control) }
+        if let control = Self.control(at: location, camera: input.camera, size: size, among: mouse.controls, heights: host.heights) {
+            onSelect(control)
+        }
     }
 
-    /// The control whose dot is nearest to a click, if one is close enough.
-    static func control(at location: CGPoint, camera: OrbitCamera, size: CGSize, among controls: [Control]) -> Control? {
+    /// The control whose dot is nearest to a click, if one is close enough and in view.
+    static func control(at location: CGPoint, camera: OrbitCamera, size: CGSize, among controls: [Control],
+                        heights: [Control: HeightMap] = [:]) -> Control? {
         var best: (control: Control, distance: CGFloat)?
         for control in controls {
-            guard let anchor = ErgoLayout.controlPoints[control] else { continue }
+            guard let anchor = ErgoLayout.controlPoints[control],
+                  visibility(of: anchor, camera: camera, heights: heights[control]) >= pickableVisibility else { continue }
             let position = camera.project(anchor.point.doubles, in: size)
             let distance = hypot(position.x - location.x, position.y - location.y)
             if distance <= pickRadius, distance < (best?.distance ?? .infinity) { best = (control, distance) }
@@ -161,12 +124,28 @@ struct MouseStage: View {
         return best?.control
     }
 
-    /// 1 when the control faces the camera, fading to a quarter when it turns away.
-    static func visibility(of anchor: (point: Vec3, normal: Vec3), camera: OrbitCamera) -> Double {
-        let facing = camera.facing(normal: anchor.normal.doubles, at: anchor.point.doubles)
-        let t = min(max((facing + 0.15) / 0.5, 0), 1)
-        return 0.25 + 0.75 * t * t * (3 - 2 * t)
+    /// 1 when the control faces the camera and nothing stands in the way, fading to 0 as it turns edge on or goes behind the model.
+    static func visibility(of anchor: (point: Vec3, normal: Vec3), camera: OrbitCamera, heights: HeightMap?) -> Double {
+        let turned = smooth(camera.facing(normal: anchor.normal.doubles, at: anchor.point.doubles), from: -0.05, to: 0.12)
+        guard turned > 0 else { return 0 }
+        guard let heights else { return turned }
+        let clearance = heights.clearance(from: anchor.point, towards: camera.eye.floats)
+        return turned * smooth(Double(clearance), from: -1.0, to: 0.5)
     }
+
+    private static func smooth(_ x: Double, from low: Double, to high: Double) -> Double {
+        let t = min(max((x - low) / (high - low), 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+}
+
+/// Tells a live resize, whose pictures are drafts, from a size that has held still.
+struct ResizeSettling {
+    private var settled: CGSize?
+
+    func isResizing(to size: CGSize) -> Bool { settled != nil && settled != size }
+
+    mutating func settle(_ size: CGSize) { settled = size }
 }
 
 extension SIMD3<Float> {

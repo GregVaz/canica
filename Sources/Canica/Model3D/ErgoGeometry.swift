@@ -13,7 +13,10 @@ enum ErgoGeometry {
         }
         guard finished, !isCancelled() else { return nil }
         let ordered = ErgoPart.allCases.compactMap { made[$0] } + [TriangleMesh(parts: [desk()])]
-        return ModelScene(mesh: TriangleMesh(joining: ordered), seams: seamGrid())
+        let mesh = TriangleMesh(joining: ordered)
+        return ModelScene(mesh: mesh, seams: seamGrid(), heights: Dictionary(uniqueKeysWithValues: Control.allCases.map {
+            ($0, HeightMap(mesh: mesh, excluding: Set($0.litParts.map(\.materialIndex))))
+        }))
     }
 
     /// Makes every part, one after the other, and hands each over as soon as it is done. Each part already

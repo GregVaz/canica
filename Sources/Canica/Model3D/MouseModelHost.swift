@@ -27,6 +27,9 @@ extension MouseRenderer: PictureMaker {}
     /// False while the window is minimized or fully covered: nothing is drawn, and the newest request is drawn when it is seen again.
     private(set) var isVisible = true
 
+    /// What stands in the way of a line of sight, while the window is open.
+    private(set) var heights: [Control: HeightMap] = [:]
+
     @ObservationIgnored private let generate: Generate
     @ObservationIgnored private let makeRenderer: @MainActor (ModelScene) -> any PictureMaker
     @ObservationIgnored private var renderer: (any PictureMaker)?
@@ -58,6 +61,7 @@ extension MouseRenderer: PictureMaker {}
             MemoryRelief.trim()
             guard let scene, !Task.isCancelled, isActive, epoch == current else { return }
             renderer = makeRenderer(scene)
+            heights = scene.heights
         }
     }
 
@@ -69,6 +73,7 @@ extension MouseRenderer: PictureMaker {}
         preparing?.cancel()
         renderer?.releaseTexture()
         renderer = nil
+        heights = [:]
         image = nil
         MemoryRelief.trim()
     }
