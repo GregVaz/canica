@@ -36,7 +36,7 @@ struct StatusBar: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 12)
             if message.opensAccessibilitySettings {
-                Button("Open Accessibility Settings", action: openAccessibilitySettings)
+                Button("Set Up Accessibility…", action: openAccessibilitySettings)
                     .controlSize(.large)
             }
         }
