@@ -1,0 +1,70 @@
+/* Header */
+"Paused" = "Paused";
+"Connected" = "Connected";
+"No mouse connected" = "No mouse connected";
+"Needs permission" = "Needs permission";
+
+/* Controls */
+"Wheel click" = "Wheel click";
+"Back" = "Back";
+"Forward" = "Forward";
+"Tilt left" = "Tilt left";
+"Tilt right" = "Tilt right";
+"%@ button, %@" = "%@ button, %@";
+"Choose an action" = "Choose an action";
+
+/* Actions */
+"Default" = "Default";
+"Nothing assigned" = "Nothing assigned";
+"Desktops and windows" = "Desktops and windows";
+"Navigation" = "Navigation";
+"Media" = "Media";
+"Mission Control" = "Mission Control";
+"App Exposé" = "App Exposé";
+"Show Desktop" = "Show Desktop";
+"Previous Desktop" = "Previous Desktop";
+"Next Desktop" = "Next Desktop";
+"Browser Back" = "Browser Back";
+"Browser Forward" = "Browser Forward";
+"Volume Up" = "Volume Up";
+"Volume Down" = "Volume Down";
+"Mute" = "Mute";
+"Play/Pause" = "Play/Pause";
+"Next Track" = "Next Track";
+"Previous Track" = "Previous Track";
+
+/* Shortcut recorder */
+"Keyboard shortcut…" = "Keyboard shortcut…";
+"Keyboard shortcut" = "Keyboard shortcut";
+"Press the keys now." = "Press the keys now.";
+"Use Command, Option or Control with a key, or a function key alone. Escape goes back." = "Use Command, Option or Control with a key, or a function key alone. Escape goes back.";
+"Hold Command, Option or Control as well, or press a function key." = "Hold Command, Option or Control as well, or press a function key.";
+"That key cannot be used. Try another one." = "That key cannot be used. Try another one.";
+"macOS handles some shortcuts before Canica sees them, so those cannot be recorded." = "macOS handles some shortcuts before Canica sees them, so those cannot be recorded.";
+"Cancel" = "Cancel";
+
+/* Status */
+"Canica needs Accessibility access" = "Canica needs Accessibility access";
+"It uses it to receive the extra buttons of your mouse. It does not receive the keys you type or the pointer movement." = "It uses it to receive the extra buttons of your mouse. It does not receive the keys you type or the pointer movement.";
+"Accessibility access is not working" = "Accessibility access is not working";
+"macOS kept the permission of an older copy of Canica. Remove Canica from the list with the minus button and add it again." = "macOS kept the permission of an older copy of Canica. Remove Canica from the list with the minus button and add it again.";
+"Your changes could not be saved" = "Your changes could not be saved";
+"The change works until Canica quits." = "The change works until Canica quits.";
+"Connect your %@ to use these actions." = "Connect your %@ to use these actions.";
+"Press a button on your mouse to see it light up." = "Press a button on your mouse to see it light up.";
+"Open Accessibility Settings" = "Open Accessibility Settings";
+
+/* Menu */
+"Connected: %@" = "Connected: %@";
+"Pause" = "Pause";
+"Resume" = "Resume";
+"Open Canica…" = "Open Canica…";
+"Open at Login" = "Open at Login";
+"Quit Canica" = "Quit Canica";
+"Allow Canica in System Settings under General > Login Items & Extensions." = "Allow Canica in System Settings under General > Login Items & Extensions.";
+"Could not change the login item: %@" = "Could not change the login item: %@";
+
+/* Main menu */
+"Window" = "Window";
+"Close Window" = "Close Window";
+"Minimize" = "Minimize";

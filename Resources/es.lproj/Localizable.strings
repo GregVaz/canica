@@ -1,0 +1,70 @@
+/* Header */
+"Paused" = "En pausa";
+"Connected" = "Conectado";
+"No mouse connected" = "Sin mouse conectado";
+"Needs permission" = "Requiere permiso";
+
+/* Controls */
+"Wheel click" = "Clic de la rueda";
+"Back" = "Atrás";
+"Forward" = "Adelante";
+"Tilt left" = "Inclinar a la izquierda";
+"Tilt right" = "Inclinar a la derecha";
+"%@ button, %@" = "Botón %@, %@";
+"Choose an action" = "Elegir una acción";
+
+/* Actions */
+"Default" = "Predeterminado";
+"Nothing assigned" = "Sin acción asignada";
+"Desktops and windows" = "Escritorios y ventanas";
+"Navigation" = "Navegación";
+"Media" = "Multimedia";
+"Mission Control" = "Mission Control";
+"App Exposé" = "App Exposé";
+"Show Desktop" = "Mostrar escritorio";
+"Previous Desktop" = "Escritorio anterior";
+"Next Desktop" = "Escritorio siguiente";
+"Browser Back" = "Atrás en el navegador";
+"Browser Forward" = "Adelante en el navegador";
+"Volume Up" = "Subir volumen";
+"Volume Down" = "Bajar volumen";
+"Mute" = "Silenciar";
+"Play/Pause" = "Reproducir/Pausar";
+"Next Track" = "Pista siguiente";
+"Previous Track" = "Pista anterior";
+
+/* Shortcut recorder */
+"Keyboard shortcut…" = "Atajo de teclado…";
+"Keyboard shortcut" = "Atajo de teclado";
+"Press the keys now." = "Presiona las teclas ahora.";
+"Use Command, Option or Control with a key, or a function key alone. Escape goes back." = "Usa Comando, Opción o Control junto con una tecla, o una tecla de función sola. Escape vuelve a la lista.";
+"Hold Command, Option or Control as well, or press a function key." = "Mantén presionada también Comando, Opción o Control, o usa una tecla de función.";
+"That key cannot be used. Try another one." = "No se puede usar esa tecla. Prueba con otra.";
+"macOS handles some shortcuts before Canica sees them, so those cannot be recorded." = "macOS atiende algunos atajos antes de que Canica los reciba, así que no se pueden grabar.";
+"Cancel" = "Cancelar";
+
+/* Status */
+"Canica needs Accessibility access" = "Canica necesita acceso de Accesibilidad";
+"It uses it to receive the extra buttons of your mouse. It does not receive the keys you type or the pointer movement." = "Lo usa para recibir los botones adicionales del mouse. No recibe las teclas que escribes ni el movimiento del puntero.";
+"Accessibility access is not working" = "El acceso de Accesibilidad no funciona";
+"macOS kept the permission of an older copy of Canica. Remove Canica from the list with the minus button and add it again." = "macOS conservó el permiso de una copia anterior de Canica. Quita Canica de la lista con el botón menos y vuelve a agregarla.";
+"Your changes could not be saved" = "No se pudieron guardar los cambios";
+"The change works until Canica quits." = "El cambio funcionará hasta que cierres Canica.";
+"Connect your %@ to use these actions." = "Conecta tu %@ para usar estas acciones.";
+"Press a button on your mouse to see it light up." = "Presiona un botón del mouse para verlo encenderse.";
+"Open Accessibility Settings" = "Abrir los ajustes de Accesibilidad";
+
+/* Menu */
+"Connected: %@" = "Conectado: %@";
+"Pause" = "Pausar";
+"Resume" = "Reanudar";
+"Open Canica…" = "Abrir Canica…";
+"Open at Login" = "Abrir al iniciar sesión";
+"Quit Canica" = "Salir de Canica";
+"Allow Canica in System Settings under General > Login Items & Extensions." = "Permite Canica en Ajustes del Sistema, en General > Ítems de inicio y extensiones.";
+"Could not change the login item: %@" = "No se pudo cambiar el inicio automático: %@";
+
+/* Main menu */
+"Window" = "Ventana";
+"Close Window" = "Cerrar ventana";
+"Minimize" = "Minimizar";
