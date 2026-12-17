@@ -87,3 +87,16 @@ import CanicaCore
         #expect(outcome(0, .command, "ab") == combo(0, .command, "A"))
     }
 }
+
+extension ShortcutCaptureTests {
+    /// Closing a tab or quitting with a mouse button is a common wish: the recorder accepts
+    /// shortcuts that other apps or the system may also use.
+    @Test func shortcutsOfTheSystemAndOtherAppsAreAccepted() {
+        #expect(ShortcutCapture.outcome(keyCode: 13, modifiers: .command, characters: "w")
+            == .accepted(KeyCombo(keyCode: 13, modifiers: .command, keyLabel: "W")))
+        #expect(ShortcutCapture.outcome(keyCode: 12, modifiers: .command, characters: "q")
+            == .accepted(KeyCombo(keyCode: 12, modifiers: .command, keyLabel: "Q")))
+        #expect(ShortcutCapture.outcome(keyCode: 48, modifiers: .command, characters: "\t")
+            == .accepted(KeyCombo(keyCode: 48, modifiers: .command, keyLabel: "Tab")))
+    }
+}

@@ -40,6 +40,7 @@ struct ControlLabel: View {
         .anchorPreference(key: ControlAnchors.self, value: .bounds) { [control: .init(label: $0)] }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+        .accessibilityValue(isLit ? localized("Pressed") : "")
         .accessibilityHint(Text("Choose an action"))
         .accessibilityAddTraits(.isButton)
     }

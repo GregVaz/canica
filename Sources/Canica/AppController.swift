@@ -70,6 +70,7 @@ import SwiftUI
             case .connected(let name): localized("Connected: %@", name)
             case .noMouse: localized("No mouse connected")
             case .needsPermission: localized("Needs permission")
+            case .notListening: localized("Not receiving buttons")
             }
             return disabledItem(title)
         case .pause(let isPaused):
@@ -110,6 +111,7 @@ import SwiftUI
         defaults.set(true, forKey: Self.seenWindowKey)
         let window = self.window ?? makeWindow()
         self.window = window
+        if window.isMiniaturized { window.deminiaturize(nil) }
         NSApplication.shared.setActivationPolicy(.regular)
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()

@@ -31,12 +31,16 @@ enum StatusMessage: Equatable {
 /// The short state shown in the header and in the menu bar menu.
 enum ConnectionLine: Equatable {
     case needsPermission
+    /// The permission is granted but macOS refused the tap.
+    case notListening
     case noMouse
     case connected(name: String)
 
     init(hasPermission: Bool, isListening: Bool, mouseName: String?) {
-        if !hasPermission || !isListening {
+        if !hasPermission {
             self = .needsPermission
+        } else if !isListening {
+            self = .notListening
         } else if let mouseName {
             self = .connected(name: mouseName)
         } else {

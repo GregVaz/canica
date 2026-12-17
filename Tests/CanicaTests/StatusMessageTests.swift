@@ -37,7 +37,8 @@ import Testing
 
     @Test func theConnectionLineFollowsThePermissionFirst() {
         #expect(ConnectionLine(hasPermission: false, isListening: false, mouseName: "MX Ergo") == .needsPermission)
-        #expect(ConnectionLine(hasPermission: true, isListening: false, mouseName: "MX Ergo") == .needsPermission)
+        #expect(ConnectionLine(hasPermission: true, isListening: false, mouseName: "MX Ergo") == .notListening)
+        #expect(ConnectionLine(hasPermission: true, isListening: false, mouseName: nil) == .notListening)
         #expect(ConnectionLine(hasPermission: true, isListening: true, mouseName: nil) == .noMouse)
         #expect(ConnectionLine(hasPermission: true, isListening: true, mouseName: "MX Ergo") == .connected(name: "MX Ergo"))
     }

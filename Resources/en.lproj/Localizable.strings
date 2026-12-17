@@ -4,6 +4,8 @@
 "No mouse connected" = "No mouse connected";
 "Needs permission" = "Needs permission";
 
+"Not receiving buttons" = "Not receiving buttons";
+
 /* Controls */
 "Wheel click" = "Wheel click";
 "Back" = "Back";
@@ -11,6 +13,7 @@
 "Tilt left" = "Tilt left";
 "Tilt right" = "Tilt right";
 "%@ button, %@" = "%@ button, %@";
+"Pressed" = "Pressed";
 "Choose an action" = "Choose an action";
 
 /* Actions */

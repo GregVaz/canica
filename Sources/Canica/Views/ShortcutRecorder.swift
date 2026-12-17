@@ -77,8 +77,12 @@ struct ShortcutRecorder: View {
                 switch outcome {
                 case .accepted(let combo): onRecord(combo)
                 case .cancelled: onCancel()
-                case .needsModifier: problem = .needsModifier
-                case .unsupportedKey: problem = .unsupportedKey
+                case .needsModifier:
+                    problem = .needsModifier
+                    AccessibilityNotification.Announcement(localized("Hold Command, Option or Control as well, or press a function key.")).post()
+                case .unsupportedKey:
+                    problem = .unsupportedKey
+                    AccessibilityNotification.Announcement(localized("That key cannot be used. Try another one.")).post()
                 }
             }
             monitor.start()

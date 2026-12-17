@@ -4,6 +4,8 @@
 "No mouse connected" = "Sin mouse conectado";
 "Needs permission" = "Requiere permiso";
 
+"Not receiving buttons" = "No recibe los botones";
+
 /* Controls */
 "Wheel click" = "Clic de la rueda";
 "Back" = "Atrás";
@@ -11,6 +13,7 @@
 "Tilt left" = "Inclinar a la izquierda";
 "Tilt right" = "Inclinar a la derecha";
 "%@ button, %@" = "Botón %@, %@";
+"Pressed" = "Presionado";
 "Choose an action" = "Elegir una acción";
 
 /* Actions */

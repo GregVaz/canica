@@ -28,6 +28,8 @@ struct MainWindowView: View {
                 MouseStage(mouse: mouse, litControls: model.litControls, selectedControl: model.selectedControl,
                            onSelect: { model.selectedControl = $0 })
                     .padding(.vertical, 24)
+                    // Only drawings are dimmed: dimmed text cannot keep 4.5:1 (the secondary text is 3.95:1 undimmed in light).
+                    .opacity(model.isPaused ? 0.6 : 1)
                 column(.right, [.tiltLeft, .wheelClick, .tiltRight], at: [0.1, 0.27, 0.44])
             }
             .padding(.horizontal, 24)
@@ -62,8 +64,10 @@ struct MainWindowView: View {
                 }
             }
             Spacer()
-            Toggle("Paused", isOn: Binding(get: { model.isPaused }, set: { model.isPaused = $0 }))
-                .toggleStyle(.switch)
+            Button { model.isPaused.toggle() } label: {
+                if model.isPaused { Text("Resume") } else { Text("Pause") }
+            }
+            .controlSize(.large)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 14)
@@ -73,7 +77,7 @@ struct MainWindowView: View {
         switch connection {
         case .connected: model.isPaused ? Color.secondary : Color.marble
         case .noMouse: Color.secondary
-        case .needsPermission: Color.orange
+        case .needsPermission, .notListening: Color.orange
         }
     }
 
@@ -82,6 +86,7 @@ struct MainWindowView: View {
         case .connected: Text("Connected")
         case .noMouse: Text("No mouse connected")
         case .needsPermission: Text("Needs permission")
+        case .notListening: Text("Not receiving buttons")
         }
     }
 
@@ -97,7 +102,6 @@ struct MainWindowView: View {
             }
         }
         .frame(width: Self.columnWidth)
-        .opacity(model.isPaused ? 0.6 : 1)
     }
 
     private func label(_ control: Control, side: ControlLabel.Side) -> some View {
