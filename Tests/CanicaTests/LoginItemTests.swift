@@ -91,4 +91,27 @@ private struct Refused: LocalizedError {
         model.refresh()
         #expect(model.problem == .failed(reason: "Operation not permitted"))
     }
+
+    @Test func aFailureGoesAwayWhenTheStatusLaterMatchesWhatWasAsked() {
+        let service = FakeLoginService(.notRegistered)
+        service.registerError = Refused()
+        let model = LoginItemModel(service: service)
+        model.setOn(true)
+        // The user enables it in System Settings.
+        service.status = .enabled
+        model.refresh()
+        #expect(model.isOn)
+        #expect(model.problem == nil)
+    }
+
+    @Test func aFailureToTurnOffGoesAwayWhenItIsOffAfterAll() {
+        let service = FakeLoginService(.enabled)
+        let model = LoginItemModel(service: service)
+        service.status = .enabled
+        model.setOn(false)
+        service.status = .notRegistered
+        model.refresh()
+        #expect(!model.isOn)
+        #expect(model.problem == nil)
+    }
 }

@@ -43,6 +43,8 @@ enum LoginItemStatus: Equatable {
 
     @ObservationIgnored private let service: any LoginItemService
     @ObservationIgnored private var failure: String?
+    /// What the last `setOn` asked for. A failure is only current while the status still differs.
+    @ObservationIgnored private var requested: Bool?
 
     init(service: any LoginItemService) {
         self.service = service
@@ -53,6 +55,7 @@ enum LoginItemStatus: Equatable {
     func refresh() {
         let status = service.status
         isOn = status == .enabled || status == .requiresApproval
+        if failure != nil, isOn == requested { failure = nil }
         if status == .requiresApproval {
             problem = .needsApproval
         } else if let failure {
@@ -64,6 +67,7 @@ enum LoginItemStatus: Equatable {
 
     func setOn(_ on: Bool) {
         failure = nil
+        requested = on
         do {
             if on { try service.register() } else { try service.unregister() }
         } catch {
