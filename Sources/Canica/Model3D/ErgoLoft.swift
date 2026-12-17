@@ -90,7 +90,7 @@ struct Loft: Sendable {
             // The wall under the left edge of the top keeps its place; what is right of it fills the rest of the width.
             let edge = max(xl, Loft.plateEdge)
             let box = sectionBox
-            let leftScale = max(edge - xl, 0.5) / wallWidth
+            let leftScale = max(edge - xl, 5) / wallWidth
             let rightScale = max(xr - edge, 1) / (box.upper.x - Loft.sectionEdge)
             let sx: Float, u: Float
             if p.x < edge {
