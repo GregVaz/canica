@@ -4,7 +4,12 @@
 
 *Canica* is Spanish for "marble", like the ball under your thumb.
 
-> **Status: early development.** There is no release to download yet. The [roadmap](#roadmap) shows what works today.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+  <img src="docs/images/window-light.png" alt="The Canica window: the MX Ergo in 3D, with a line from each button to its current action">
+</picture>
+
+> **Status: first version, being tested.** The code is complete and its automated tests pass, but the buttons have not been confirmed on the real mouse yet. There is no release to download: you [build it yourself](#build-and-install).
 
 ## Why
 
@@ -12,7 +17,7 @@ The MX Ergo has more controls than macOS gives you options for. Logitech's own s
 
 That trust matters. An app that remaps buttons needs the macOS **Accessibility** permission, which lets an app watch and control your keyboard and mouse. Canica is designed to ask for as little as possible and to be easy to verify.
 
-## What it will do
+## What it does
 
 - **Show your mouse in 3D.** Drag to turn it. Each button has a label with its current action.
 - **Light up what you press.** Press a button on the real mouse and it lights up on the model, so you know that it works and which one it is.
@@ -29,6 +34,36 @@ That trust matters. An app that remaps buttons needs the macOS **Accessibility**
 
 The same actions apply in every app. Different actions for each app may come later.
 
+![The 3D model of the MX Ergo from four angles](docs/images/turntable.png)
+
+The model is generated in code and drawn by a small renderer written for this project. It only draws when something changes, and closing the window gives its memory back.
+
+## Build and install
+
+You need macOS 15 or later and a Swift 6 toolchain. The Command Line Tools are enough (`xcode-select --install`); Xcode is not required.
+
+```bash
+git clone https://github.com/GregVaz/canica.git
+cd canica
+swift test              # optional
+scripts/build-app.sh    # creates dist/Canica.app
+open dist/Canica.app
+```
+
+Then:
+
+1. Quit any other app that remaps the mouse, such as Logi Options+ or Mouser. Two of them at once would both act on the same button.
+2. The window opens by itself the first time. Later, click the Canica icon in the menu bar and choose **Open Canica…**. There is no Dock icon.
+3. Follow the notice in the window to allow Canica in **System Settings > Privacy & Security > Accessibility**.
+4. Press a button on the mouse. It should light up on the model.
+5. Click a label to choose its action. Until you do, that button works as macOS has it.
+
+To keep the app, move `Canica.app` to your Applications folder before you give it the permission.
+
+**After every new build, macOS may ignore the permission you gave before**, because a build without a developer certificate gets a new signature each time. Remove Canica from the Accessibility list and add it again. If you have a signing certificate, `CANICA_SIGN_IDENTITY="name of the certificate" scripts/build-app.sh` avoids this.
+
+To uninstall, quit Canica, delete the app and delete `~/Library/Application Support/Canica`, the only folder it writes to.
+
 ## Principles
 
 1. **No network.** No telemetry, accounts or update checks.
@@ -41,37 +76,49 @@ The same actions apply in every app. Different actions for each app may come lat
 
 | Mouse | Status |
 |---|---|
-| Logitech MX Ergo (Bluetooth) | In progress |
+| Logitech MX Ergo (Bluetooth) | First version, being tested |
 | Logitech MX Master 2S | Planned |
 
 ### MX Ergo controls
 
-| Control | Planned support |
+| Control | Support |
 |---|---|
-| Back and forward buttons | First version |
-| Wheel click | First version |
-| Wheel tilt, left and right | First version |
+| Back and forward buttons | Yes |
+| Wheel click | Yes |
+| Wheel tilt, left and right | Yes |
 | Precision mode button | Later; needs Logitech's HID++ protocol |
 | Left and right click, ball | Not changed |
 
 ## Roadmap
 
 - [x] Design and implementation plan
-- [ ] Detect the MX Ergo and show which control is pressed
-- [ ] Assign actions to each control
-- [ ] 3D model
+- [x] Detect the MX Ergo and show which control is pressed
+- [x] Assign actions to each control
+- [x] 3D model
+- [ ] Confirm every control on the real mouse, including the direction of the wheel tilt
 - [ ] Battery level and the precision mode button
 - [ ] MX Master 2S
 
 ## Known limits
 
 - macOS does not tell apps which mouse a button press came from. While the MX Ergo is connected, Canica also applies your actions to the same buttons on another mouse. Trackpad and Magic Mouse scrolling is recognized and left alone.
+- The permission, the buttons and the actions can only be tested by a person with the mouse. The automated tests cover the decisions, the settings, the interface and the renderer.
 - The 3D model is a stylized model made for this project, not Logitech's own.
 
 ## Documentation
 
 - [Design](docs/design.md): goals, decisions and the reasons behind them
 - [Implementation plan](docs/plan.md): how the first version is built
+
+## Contributing to the code
+
+```
+Sources/CanicaCore   What to do with each event, settings, camera. No macOS interface code.
+Sources/Canica       Event tap, mouse detection, actions, window and 3D model.
+Tests                swift test
+```
+
+Work happens on branches, never directly on `main`. To continue on another computer or user account, clone the repository and switch to the branch; nothing else is needed. If `swift test` fails with `plugin for module 'TestingMacros' not found`, run it again: it is a known hiccup of the Command Line Tools.
 
 ## Credits
 
