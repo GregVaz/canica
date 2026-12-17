@@ -1,5 +1,6 @@
 import CanicaCore
 import simd
+import Synchronization
 import Testing
 @testable import Canica
 
@@ -179,5 +180,20 @@ import Testing
     @Test func theTiltsLightTheirOwnHalfOfTheWheel() {
         #expect(Set(Control.tiltLeft.litParts).isDisjoint(with: Control.tiltRight.litParts))
         #expect(Set(Control.wheelClick.litParts).isSuperset(of: Control.tiltLeft.litParts.filter { $0 != .tiltLeftMark }))
+    }
+}
+
+@Suite struct ErgoGeometryCancellationTests {
+    @Test func theGeometryStopsInsideItsLongLoopsWhenAskedTo() {
+        let asked = Mutex(0)
+        let uncancelled = ErgoGeometry.makeScene(isCancelled: { asked.withLock { $0 += 1; return false } })
+        #expect(uncancelled != nil)
+        let total = asked.withLock { $0 }
+        #expect(total > 300, "it asks inside the loops: \(total)")
+
+        asked.withLock { $0 = 0 }
+        let stopped = ErgoGeometry.makeScene(isCancelled: { asked.withLock { $0 += 1; return $0 > 6 } })
+        #expect(stopped == nil)
+        #expect(asked.withLock { $0 } < 40, "and stops soon after the answer changes")
     }
 }

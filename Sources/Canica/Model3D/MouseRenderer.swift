@@ -12,8 +12,8 @@ struct RenderRequest: Equatable {
     var selected: Control?
     var appearance: ModelAppearance
     var accent: CGColor
-    /// Extra spheres, for tests: a marker at a point of the model.
-    var markers: [Vec3] = []
+    /// Changes when the window opens again, so that a view that shows the picture asks again.
+    var epoch = 0
     /// While the model is being turned: a picture with fewer pixels (when the window is large) is
     /// enough, since the next one follows at once. The final picture is drawn when the turning stops.
     var isDraft = false
@@ -38,9 +38,6 @@ struct RenderRequest: Equatable {
 
     /// Builds the renderer for a model that is already in one mesh.
     static func make(scene: ModelScene) -> MouseRenderer { MouseRenderer(scene: scene) }
-
-    /// Builds the renderer from the parts of the model.
-    static func make(meshes: [ErgoPart: MeshData]) -> MouseRenderer { MouseRenderer(scene: ErgoGeometry.scene(from: meshes)) }
 
     /// Draws the request and returns the picture, or nil if it could not be drawn. The work runs off the main thread.
     func render(_ request: RenderRequest) async -> CGImage? {
@@ -86,14 +83,10 @@ struct RenderRequest: Equatable {
             let away = Vec2(-lighting.keyDirection.x, -lighting.keyDirection.z)
             if simd_length(away) > 0.01 { lighting.shadowCentre += simd_normalize(away) * 8 }
 
-            var mesh = scene.mesh
             let table = ErgoMaterials(appearance: request.appearance, accent: request.accent)
                 .table(lit: request.lit, selected: request.selected)
-            for point in request.markers {
-                mesh = mesh.appending(Sphere.mesh(center: point, radius: 2, columns: 16, rows: 8).triangles(material: ErgoMaterials.marker))
-            }
-            let shader = Shading.shader(mesh: mesh, materials: table, lighting: lighting, seams: scene.seams, focal: projection.focal)
-            rasterizer.draw(mesh, projection: projection, into: frame, settings: .init(samples: samples), shade: shader)
+            let shader = Shading.shader(mesh: scene.mesh, materials: table, lighting: lighting, seams: scene.seams, focal: projection.focal)
+            rasterizer.draw(scene.mesh, projection: projection, into: frame, settings: .init(samples: samples), shade: shader)
             return frame.makeImage()
         }
     }

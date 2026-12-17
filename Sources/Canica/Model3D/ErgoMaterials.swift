@@ -21,9 +21,8 @@ struct ErgoMaterials: Sendable {
     let appearance: ModelAppearance
     let accent: CGColor
 
-    /// Material numbers after the parts: the shadow on the desk and the markers of the tests.
+    /// The material number after the parts: the shadow on the desk.
     static let desk = UInt8(ErgoPart.allCases.count)
-    static let marker = UInt8(ErgoPart.allCases.count + 1)
 
     /// One material per number, given what is lit and what is picked.
     func table(lit: Set<Control>, selected: Control?) -> [SurfaceMaterial] {
@@ -32,7 +31,6 @@ struct ErgoMaterials: Sendable {
         for control in lit { for part in control.litParts { states[part] = .lit } }
         var table = ErgoPart.allCases.map { material(for: $0, state: states[$0] ?? .rest) }
         table.append(SurfaceMaterial(kind: .deskShadow))
-        table.append(SurfaceMaterial(kind: .unlit, emission: SIMD3(1, 0, 1)))
         return table
     }
 

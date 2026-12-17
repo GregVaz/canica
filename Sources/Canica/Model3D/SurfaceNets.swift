@@ -23,7 +23,9 @@ enum SurfaceNets {
     ///     in every cell, and a step of about a cell smooths them out.
     ///   - lower, upper: The box to sample, in millimetres. The surface must stay inside it.
     ///   - voxel: Size of a grid cell.
-    static func mesh(of field: @escaping Field, lower: Vec3, upper: Vec3, voxel: Float, normalStep: Float = 0.12) -> MeshData {
+    ///   - isCancelled: Asked once per slice of the grid; true gives up with an empty mesh.
+    static func mesh(of field: @escaping Field, lower: Vec3, upper: Vec3, voxel: Float, normalStep: Float = 0.12,
+                     isCancelled: @Sendable () -> Bool = { false }) -> MeshData {
         let span = (upper - lower) / voxel
         let nx = Int(span.x.rounded(.up)) + 2, ny = Int(span.y.rounded(.up)) + 2, nz = Int(span.z.rounded(.up)) + 2
         // The grids are the big transients of building a mesh: in page memory, they go back to the system when done.
@@ -43,6 +45,7 @@ enum SurfaceNets {
         let edges: [(Int, Int)] = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
         var cornerValues = [Float](repeating: 0, count: 8)
         for z in 0..<nz - 1 {
+            if isCancelled() { return MeshData() }
             for y in 0..<ny - 1 {
                 for x in 0..<nx - 1 {
                     var mask = 0
@@ -78,6 +81,7 @@ enum SurfaceNets {
             for corner in flip ? [ia, id, ic, ia, ic, ib] : [ia, ib, ic, ia, ic, id] { indices.append(corner) }
         }
         for z in 1..<nz - 1 {
+            if isCancelled() { return MeshData() }
             for y in 1..<ny - 1 {
                 for x in 1..<nx - 1 {
                     let here = at(x, y, z) < 0

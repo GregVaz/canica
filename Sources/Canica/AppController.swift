@@ -116,7 +116,22 @@ import SwiftUI
         NSApplication.shared.setActivationPolicy(.regular)
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
+        syncPictureVisibility()
     }
+
+    /// Minimized or fully covered: nothing is drawn until it is seen again.
+    static func isSeen(miniaturized: Bool, occlusion: NSWindow.OcclusionState) -> Bool {
+        !miniaturized && occlusion.contains(.visible)
+    }
+
+    private func syncPictureVisibility() {
+        guard let window else { return }
+        MouseModelHost.shared.setVisible(Self.isSeen(miniaturized: window.isMiniaturized, occlusion: window.occlusionState))
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) { syncPictureVisibility() }
+    func windowDidDeminiaturize(_ notification: Notification) { syncPictureVisibility() }
+    func windowDidChangeOcclusionState(_ notification: Notification) { syncPictureVisibility() }
 
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 620),

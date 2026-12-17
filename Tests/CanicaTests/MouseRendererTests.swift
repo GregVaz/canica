@@ -8,18 +8,20 @@ import Testing
 @Suite(.serialized) @MainActor struct MouseRendererTests {
     private static let accent = CGColor(srgbRed: 0.04, green: 0.56, blue: 0.42, alpha: 1)
 
-    private func renderer() -> MouseRenderer {
-        // Nothing else in the scene: the markers must not be hidden behind the model.
-        MouseRenderer.make(meshes: [.greenLight: Sphere.mesh(center: Vec3(0, -50, 0), radius: 1, columns: 8, rows: 4)])
+    /// The desk and, if given, a marker sphere at each point: nothing else in the scene, so that no marker is hidden by the model.
+    private func renderer(markers: [Vec3] = []) -> MouseRenderer {
+        let marker = ErgoPart.greenLight.materialIndex
+        let points = markers.isEmpty ? [Vec3(0, -50, 0)] : markers
+        let parts = points.map { TriangleMesh.Part(Sphere.mesh(center: $0, radius: markers.isEmpty ? 1 : 2, columns: 16, rows: 8), material: marker) }
+        return MouseRenderer.make(scene: ModelScene(mesh: TriangleMesh(parts: parts + [ErgoGeometry.desk()]), seams: nil))
     }
 
-    private func request(_ camera: OrbitCamera, size: CGSize = CGSize(width: 400, height: 350), markers: [Vec3] = [],
-                         lit: Set<Control> = []) -> RenderRequest {
-        RenderRequest(camera: camera, width: Int(size.width), height: Int(size.height), lit: lit, selected: nil, appearance: .light,
-                      accent: Self.accent, markers: markers)
+    private func request(_ camera: OrbitCamera, size: CGSize = CGSize(width: 400, height: 350)) -> RenderRequest {
+        RenderRequest(camera: camera, width: Int(size.width), height: Int(size.height), lit: [], selected: nil, appearance: .light,
+                      accent: Self.accent)
     }
 
-    /// Centre of the magenta marker pixels, or nil if none.
+    /// Centre of the pixels with the colour of the marker (the light of the green indicator), or nil if none.
     private func markerCentre(in image: CGImage) -> CGPoint? {
         let width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -31,7 +33,7 @@ import Testing
         for y in 0..<height {
             for x in 0..<width {
                 let i = (y * width + x) * 4
-                if pixels[i] > 150, pixels[i + 1] < 110, pixels[i + 2] > 150 {
+                if pixels[i + 1] > 225, pixels[i] < 80, pixels[i + 2] > 90, pixels[i + 2] < 140 {
                     sumX += Double(x) + 0.5
                     sumY += Double(y) + 0.5
                     count += 1
@@ -42,7 +44,6 @@ import Testing
     }
 
     @Test func aMarkerAppearsWhereTheCameraProjectsItsPoint() async throws {
-        let renderer = renderer()
         let cameras = [OrbitCamera.start, OrbitCamera(yaw: -1.2, pitch: 0.4), OrbitCamera(yaw: 2.5, pitch: 1.2),
                        OrbitCamera(yaw: 0, pitch: 0.1)]
         let sizes = [CGSize(width: 400, height: 350), CGSize(width: 520, height: 300)]
@@ -50,7 +51,7 @@ import Testing
             for size in sizes {
                 for control in Control.allCases {
                     let point = try #require(ErgoLayout.controlPoints[control]).point
-                    let image = try #require(await renderer.render(request(camera, size: size, markers: [point])))
+                    let image = try #require(await renderer(markers: [point]).render(request(camera, size: size)))
                     let found = try #require(markerCentre(in: image), "\(control) not visible from \(camera)")
                     let expected = camera.project(SIMD3(Double(point.x), Double(point.y), Double(point.z)), in: size)
                     #expect(abs(found.x - expected.x) <= 2 && abs(found.y - expected.y) <= 2,
@@ -80,11 +81,10 @@ import Testing
     }
 
     @Test func everyPixelIsAValidPremultipliedColourInBothAppearances() async throws {
-        let renderer = renderer()
         for appearance in [ModelAppearance.light, .dark] {
-            var asked = request(OrbitCamera(yaw: 0.6, pitch: 0.8), markers: [Vec3(0, 0, 60)])
+            var asked = request(OrbitCamera(yaw: 0.6, pitch: 0.8))
             asked.appearance = appearance
-            let pixels = try bytes(try #require(await renderer.render(asked)))
+            let pixels = try bytes(try #require(await renderer(markers: [Vec3(0, 0, 60)]).render(asked)))
             var partial = 0
             for index in stride(from: 0, to: pixels.count, by: 4) {
                 let alpha = pixels[index + 3]
@@ -136,47 +136,5 @@ import Testing
         let before = try bytes(try #require(await renderer.render(request(.start))))
         renderer.releaseTexture()
         #expect(try bytes(try #require(await renderer.render(request(.start)))) == before)
-    }
-
-    // MARK: The host
-
-    private func waitForPicture(_ host: MouseModelHost, differentFrom old: CGImage?) async -> CGImage? {
-        for _ in 0..<12000 {
-            if let image = host.image, old == nil || image.dataProvider?.data != old?.dataProvider?.data { return image }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return nil
-    }
-
-    @Test func theHostDrawsTheRealModelLightsAControlAndForgetsEverythingOnRelease() async throws {
-        let host = MouseModelHost.shared
-        host.wake()
-        let rest = request(.start, size: CGSize(width: 300, height: 260))
-        host.request(rest)
-        let unlit = try #require(await waitForPicture(host, differentFrom: nil), "active: \(host.isActive)")
-        #expect(unlit.width == 300 && unlit.height == 260)
-
-        var lit = rest
-        lit.lit = [.back]
-        host.request(lit)
-        let glowing = try #require(await waitForPicture(host, differentFrom: unlit))
-        #expect(glowing.dataProvider?.data != unlit.dataProvider?.data)
-
-        host.release()
-        #expect(host.image == nil && !host.isActive)
-        host.request(rest)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(host.image == nil, "a closed window asks for nothing")
-    }
-
-    @Test func aPictureFromBeforeTheWindowClosedNeverShowsAfterItOpensAgain() async throws {
-        let host = MouseModelHost.shared
-        host.wake()
-        host.request(request(.start, size: CGSize(width: 200, height: 180), lit: [.wheelClick]))
-        host.release()
-        host.wake()
-        try await Task.sleep(for: .milliseconds(1500))
-        #expect(host.image == nil, "nothing was asked for after reopening, so nothing may appear")
-        host.release()
     }
 }

@@ -4,40 +4,36 @@ import simd
 
 /// Builds the mesh of every part of the MX Ergo. Pure computation: safe to run on any thread.
 enum ErgoGeometry {
-    /// The mesh of every part, with its occlusion.
-    static func generate(voxel: Float = 0.8) -> [ErgoPart: MeshData] {
-        var meshes: [ErgoPart: MeshData] = [:]
-        build(voxel: voxel) { meshes[$0] = $1 }
-        return meshes
-    }
-
     /// The whole model, drawn from the parts as they are made, so that only one is in ordinary memory at a time.
-    static func makeScene(voxel: Float = 0.8) -> ModelScene {
+    /// Nil when `isCancelled` says stop, which it is asked often, also in the middle of a part.
+    static func makeScene(voxel: Float = 0.8, isCancelled: @escaping @Sendable () -> Bool = { Task.isCancelled }) -> ModelScene? {
         var made: [ErgoPart: TriangleMesh] = [:]
-        build(voxel: voxel) { part, data in
+        let finished = build(voxel: voxel, isCancelled: isCancelled) { part, data in
             if !data.isEmpty { made[part] = TriangleMesh(parts: [TriangleMesh.Part(data, material: part.materialIndex)]) }
         }
+        guard finished, !isCancelled() else { return nil }
         let ordered = ErgoPart.allCases.compactMap { made[$0] } + [TriangleMesh(parts: [desk()])]
         return ModelScene(mesh: TriangleMesh(joining: ordered), seams: seamGrid())
     }
 
     /// Makes every part, one after the other, and hands each over as soon as it is done. Each part already
     /// uses every core, and the memory of the last one is reused by the next.
-    private static func build(voxel: Float, _ deliver: (ErgoPart, MeshData) -> Void) {
+    /// Returns false when it stopped early.
+    static func build(voxel: Float, isCancelled: @escaping @Sendable () -> Bool = { false }, _ deliver: (ErgoPart, MeshData) -> Void) -> Bool {
         let shape = ErgoShape()
         let body = shape.body()
         // The plates and the keys lie on the body as it is without the gap around the plates.
         let surface = shape.body(carvingGaps: false)
         let jobs: [(ErgoPart, @Sendable () -> MeshData)] = [
-            (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel, normalStep: 0.5) }),
-            (.leftPlate, { shell(shape, surface, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7) }),
-            (.rightPlate, { shell(shape, surface, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7) }),
-            (.forwardKey, { shell(shape, surface, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true) }),
-            (.backKey, { shell(shape, surface, ErgoLayout.backKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true) }),
-            (.precisionKey, { shell(shape, surface, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5, followsSurface: true) }),
-            (.easySwitchKey, { shell(shape, surface, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5, followsSurface: true) }),
-            (.tiltLeftMark, { shell(shape, surface, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true) }),
-            (.tiltRightMark, { shell(shape, surface, ErgoLayout.tiltRightMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true) }),
+            (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel, normalStep: 0.5, isCancelled: isCancelled) }),
+            (.leftPlate, { shell(shape, surface, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7, isCancelled: isCancelled) }),
+            (.rightPlate, { shell(shape, surface, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7, isCancelled: isCancelled) }),
+            (.forwardKey, { shell(shape, surface, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.backKey, { shell(shape, surface, ErgoLayout.backKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.precisionKey, { shell(shape, surface, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.easySwitchKey, { shell(shape, surface, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.tiltLeftMark, { shell(shape, surface, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
+            (.tiltRightMark, { shell(shape, surface, ErgoLayout.tiltRightMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
             (.wheelLeft, { Wheel.rubber(side: -1) }),
             (.wheelRight, { Wheel.rubber(side: 1) }),
             (.rimLeft, { Wheel.rim(side: -1) }),
@@ -47,10 +43,12 @@ enum ErgoGeometry {
             (.whiteLight, { Sphere.mesh(center: ErgoLayout.whiteLight, radius: 0.7, columns: 16, rows: 8) }),
         ]
         for (part, job) in jobs {
+            if isCancelled() { return false }
             var mesh = job()
             if part != .greenLight, part != .whiteLight, !mesh.isEmpty { mesh.occlusion = Occlusion.factors(for: mesh, in: body) }
             deliver(part, mesh)
         }
+        return !isCancelled()
     }
 
     /// The plates and keys that stand on the body.
@@ -74,16 +72,6 @@ enum ErgoGeometry {
         }
     }
 
-    /// Parts that are already made, joined in one mesh with the desk the mouse stands on.
-    static func scene(from meshes: [ErgoPart: MeshData], seams: Grid2D? = nil) -> ModelScene {
-        var parts: [TriangleMesh.Part] = []
-        for part in ErgoPart.allCases {
-            if let data = meshes[part], !data.isEmpty { parts.append(TriangleMesh.Part(data, material: part.materialIndex)) }
-        }
-        parts.append(desk())
-        return ModelScene(mesh: TriangleMesh(parts: parts), seams: seams)
-    }
-
     /// A flat square just under the mouse, only there to carry the shadow.
     static func desk() -> TriangleMesh.Part {
         let low = Vec3(-120, -0.05, -80), high = Vec3(120, -0.05, 200)
@@ -93,7 +81,7 @@ enum ErgoGeometry {
     }
 
     private static func shell(_ shape: ErgoShape, _ body: @escaping Field, _ region: Region, lift: Float, voxel: Float,
-                              followsSurface: Bool = false) -> MeshData {
+                              followsSurface: Bool = false, isCancelled: @Sendable () -> Bool) -> MeshData {
         var region = region
         if followsSurface {
             // A small part lies on the surface under it, not down the wall beside it: it ends just under its lowest corner.
@@ -111,7 +99,8 @@ enum ErgoGeometry {
         let margin: Float = 1.5
         return SurfaceNets.mesh(of: field,
                                 lower: Vec3(region.lower.x - margin, max(region.lowest - 1, -1), region.lower.y - margin),
-                                upper: Vec3(region.upper.x + margin, 62, region.upper.y + margin), voxel: voxel, normalStep: 0.35)
+                                upper: Vec3(region.upper.x + margin, 62, region.upper.y + margin), voxel: voxel, normalStep: 0.35,
+                                isCancelled: isCancelled)
     }
 }
 
