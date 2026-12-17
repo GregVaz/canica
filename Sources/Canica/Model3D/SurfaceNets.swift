@@ -36,8 +36,7 @@ enum SurfaceNets {
         // One vertex per crossed cell, at the mean of the edge crossings.
         let cellVertex = vertexMemory.slab(of: Int32.self, count: nx * ny * nz)
         cellVertex.fill(-1, in: 0..<nx * ny * nz)
-        var positions: [Vec3] = []
-        positions.reserveCapacity(nx * ny * nz / 40)
+        let positions = PageBuffer<Vec3>(capacity: nx * ny * nz / 40)
         let corners: [(Int, Int, Int)] = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)]
         let edges: [(Int, Int)] = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
         var cornerValues = [Float](repeating: 0, count: 8)
@@ -69,17 +68,12 @@ enum SurfaceNets {
         }
 
         // One quad around each grid edge whose ends lie on different sides of the surface.
-        var indices: [UInt32] = []
-        indices.reserveCapacity(positions.count * 6)
+        let indices = PageBuffer<UInt32>(capacity: positions.count * 6)
         func quad(_ a: Int, _ b: Int, _ c: Int, _ d: Int, flip: Bool) {
             let va = cellVertex[a], vb = cellVertex[b], vc = cellVertex[c], vd = cellVertex[d]
             if va < 0 || vb < 0 || vc < 0 || vd < 0 { return }
             let ia = UInt32(va), ib = UInt32(vb), ic = UInt32(vc), id = UInt32(vd)
-            if flip {
-                indices += [ia, id, ic, ia, ic, ib]
-            } else {
-                indices += [ia, ib, ic, ia, ic, id]
-            }
+            for corner in flip ? [ia, id, ic, ia, ic, ib] : [ia, ib, ic, ia, ic, id] { indices.append(corner) }
         }
         for z in 1..<nz - 1 {
             for y in 1..<ny - 1 {
@@ -99,10 +93,23 @@ enum SurfaceNets {
             }
         }
 
-        let (projected, normals) = refine(positions, with: field, voxel: voxel)
-        var mesh = MeshData(positions: projected, normals: normals, indices: indices)
-        mesh.dropUnusedVertices()
-        return mesh
+        let (moved, normals) = refine(positions, with: field, voxel: voxel)
+
+        // Keep only the vertices that a triangle uses, in the order they first appear.
+        let remap = Slab<Int32>(count: positions.count)
+        remap.fill(-1, in: 0..<positions.count)
+        let keptPositions = PageBuffer<Vec3>(capacity: positions.count), keptNormals = PageBuffer<Vec3>(capacity: positions.count)
+        let finalIndices = PageBuffer<UInt32>(capacity: indices.count)
+        for position in 0..<indices.count {
+            let old = Int(indices[position])
+            if remap[old] < 0 {
+                remap[old] = Int32(keptPositions.count)
+                keptPositions.append(moved[old])
+                keptNormals.append(normals[old])
+            }
+            finalIndices.append(UInt32(remap[old]))
+        }
+        return MeshData(positions: keptPositions.array(), normals: keptNormals.array(), indices: finalIndices.array())
     }
 
     /// Samples the field on the grid. Blocks far from the surface are filled from one sample instead.
@@ -129,12 +136,13 @@ enum SurfaceNets {
     }
 
     /// Moves each vertex onto the surface and reads its normal from the field.
-    private static func refine(_ positions: [Vec3], with field: @escaping Field, voxel: Float) -> ([Vec3], [Vec3]) {
-        let moved = Slab<Vec3>(count: positions.count), normals = Slab<Vec3>(count: positions.count)
+    private static func refine(_ positions: PageBuffer<Vec3>, with field: @escaping Field, voxel: Float) -> (Slab<Vec3>, Slab<Vec3>) {
+        let count = positions.count, source = positions.slab
+        let moved = Slab<Vec3>(count: count), normals = Slab<Vec3>(count: count)
         let chunk = 2048
-        DispatchQueue.concurrentPerform(iterations: (positions.count + chunk - 1) / chunk) { block in
-            for index in block * chunk..<min((block + 1) * chunk, positions.count) {
-                var p = positions[index]
+        DispatchQueue.concurrentPerform(iterations: (count + chunk - 1) / chunk) { block in
+            for index in block * chunk..<min((block + 1) * chunk, count) {
+                var p = source[index]
                 for _ in 0..<2 {
                     let distance = field(p)
                     // Never move further than a cell: near creases the field is not a true distance.
@@ -145,26 +153,6 @@ enum SurfaceNets {
                 normals[index] = SDF.normal(of: field, at: p)
             }
         }
-        return (Array(moved), Array(normals))
-    }
-}
-
-extension MeshData {
-    /// Removes vertices that no triangle uses.
-    mutating func dropUnusedVertices() {
-        let remap = Slab<Int32>(count: positions.count)
-        remap.fill(-1, in: 0..<positions.count)
-        var newPositions: [Vec3] = [], newNormals: [Vec3] = []
-        for (index, vertex) in indices.enumerated() {
-            let old = Int(vertex)
-            if remap[old] < 0 {
-                remap[old] = Int32(newPositions.count)
-                newPositions.append(positions[old])
-                newNormals.append(normals[old])
-            }
-            indices[index] = UInt32(remap[old])
-        }
-        positions = newPositions
-        normals = newNormals
+        return (moved, normals)
     }
 }

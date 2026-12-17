@@ -85,6 +85,30 @@ struct Slab<T>: @unchecked Sendable {
     }
 }
 
+/// A run of trivial values that grows at the end, in page memory, so that building a large mesh
+/// leaves nothing behind in the allocator.
+final class PageBuffer<T> {
+    private(set) var slab: Slab<T>
+    private(set) var count = 0
+
+    init(capacity: Int) { slab = Slab(count: max(capacity, 64)) }
+
+    func append(_ value: T) {
+        if count == slab.count {
+            let bigger = Slab<T>(count: slab.count * 2)
+            bigger.copy(slab, to: 0)
+            slab = bigger
+        }
+        slab[count] = value
+        count += 1
+    }
+
+    subscript(index: Int) -> T { slab[index] }
+
+    /// The values so far, as an ordinary array.
+    func array() -> [T] { Array(UnsafeBufferPointer(start: slab.pointer, count: count)) }
+}
+
 extension Slab: RandomAccessCollection {
     var startIndex: Int { 0 }
     var endIndex: Int { count }
