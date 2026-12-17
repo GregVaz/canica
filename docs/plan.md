@@ -197,6 +197,18 @@ struct ActionRunner { func run(_ action: Action) }
 - [ ] Render to an image and compare it with the real mouse before accepting it.
 - [ ] Commit: `feat(app): show the MX Ergo in 3D`.
 
+## Still to confirm on the real mouse
+
+Nothing here can be tested without a person, the mouse and the Accessibility permission.
+
+- [ ] After granting the permission, listening starts within a few seconds.
+- [ ] Back, Forward and the wheel click light up the right part and run their action.
+- [ ] Tilting left and right matches the labels, with natural scrolling on and off. If it is reversed, change the sign in `Sources/CanicaCore/Control.swift`, its only definition.
+- [ ] Holding a tilt repeats the volume and opens Mission Control only once.
+- [ ] Pausing, or switching the mouse off, while a button is held leaves nothing stuck.
+- [ ] Scrolling sideways on the trackpad, and Shift plus the wheel, work as before.
+- [ ] The buttons still work after sleep and after switching users.
+
 ## After this version
 
 Battery level, precision mode button (HID++) and MX Master 2S each get their own plan.
