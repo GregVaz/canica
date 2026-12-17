@@ -1,0 +1,135 @@
+import CanicaCore
+import SwiftUI
+
+struct MainWindowView: View {
+    let model: AppModel
+    let openAccessibilitySettings: () -> Void
+
+    private static let columnWidth: CGFloat = 210
+
+    private var mouse: MouseModel { model.connectedMouse ?? MouseModel.all[0] }
+
+    private var message: StatusMessage {
+        StatusMessage(hasPermission: model.hasPermission, isListening: model.isListening,
+                      saveError: model.saveError, isConnected: model.connectedMouse != nil)
+    }
+
+    private var connection: ConnectionLine {
+        ConnectionLine(hasPermission: model.hasPermission, isListening: model.isListening,
+                       mouseName: model.connectedMouse?.name)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            HStack(spacing: 0) {
+                column(.left, [.forward, .back], at: [0.16, 0.36])
+                MouseStage(mouse: mouse, litControls: model.litControls, selectedControl: model.selectedControl,
+                           onSelect: { model.selectedControl = $0 })
+                    .padding(.vertical, 24)
+                column(.right, [.tiltLeft, .wheelClick, .tiltRight], at: [0.1, 0.27, 0.44])
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .backgroundPreferenceValue(ControlAnchors.self) { anchors in
+                GeometryReader { proxy in lines(anchors, in: proxy) }
+            }
+            Divider()
+            StatusBar(message: message, mouseName: mouse.name, openAccessibilitySettings: openAccessibilitySettings)
+                .background(.bar)
+        }
+        .frame(minWidth: 760, minHeight: 540)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: mouse.name).font(.title2.weight(.semibold))
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    connectionText.font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Toggle("Paused", isOn: Binding(get: { model.isPaused }, set: { model.isPaused = $0 }))
+                .toggleStyle(.switch)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+    }
+
+    private var statusColor: Color {
+        switch connection {
+        case .connected: model.isPaused ? Color.secondary : Color.marble
+        case .noMouse: Color.secondary
+        case .needsPermission: Color.orange
+        }
+    }
+
+    private var connectionText: Text {
+        switch connection {
+        case .connected: Text("Connected")
+        case .noMouse: Text("No mouse connected")
+        case .needsPermission: Text("Needs permission")
+        }
+    }
+
+    // MARK: Labels
+
+    /// Labels sit at a fraction of the height, close to their dots, so the lines stay short.
+    private func column(_ side: ControlLabel.Side, _ controls: [Control], at fractions: [CGFloat]) -> some View {
+        GeometryReader { proxy in
+            ForEach(Array(controls.enumerated()), id: \.element) { index, control in
+                label(control, side: side)
+                    .frame(width: Self.columnWidth)
+                    .position(x: Self.columnWidth / 2, y: proxy.size.height * fractions[index])
+            }
+        }
+        .frame(width: Self.columnWidth)
+        .opacity(model.isPaused ? 0.5 : 1)
+    }
+
+    private func label(_ control: Control, side: ControlLabel.Side) -> some View {
+        ControlLabel(
+            control: control, action: model.action(for: control), side: side,
+            isLit: model.litControls.contains(control),
+            isPresented: Binding(
+                get: { model.selectedControl == control },
+                set: { if !$0, model.selectedControl == control { model.selectedControl = nil } }),
+            picker: {
+                ActionPicker(control: control, current: model.action(for: control),
+                             onChoose: { model.assign($0, to: control); model.selectedControl = nil },
+                             onDismiss: { model.selectedControl = nil })
+            })
+    }
+
+    // MARK: Lines
+
+    private func lines(_ anchors: [Control: ControlAnchors.Entry], in proxy: GeometryProxy) -> some View {
+        ZStack {
+            ForEach(Control.allCases, id: \.self) { control in
+                if let dotAnchor = anchors[control]?.dot, let labelAnchor = anchors[control]?.label {
+                    let dot = proxy[dotAnchor]
+                    let label = proxy[labelAnchor]
+                    let isLeft = label.midX < proxy.size.width / 2
+                    let start = CGPoint(x: isLeft ? label.maxX + 2 : label.minX - 2, y: label.midY)
+                    let isLit = model.litControls.contains(control)
+                    Path { path in
+                        path.move(to: start)
+                        path.addLine(to: dot)
+                    }
+                    .stroke(isLit ? Color.marble : Color.secondary.opacity(0.55), lineWidth: isLit ? 2 : 1)
+                    .opacity(model.isPaused ? 0.5 : 1)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
