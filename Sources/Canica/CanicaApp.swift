@@ -1,17 +1,29 @@
 import AppKit
-import SwiftUI
 
-@main struct CanicaApp: App {
-    private let model = AppModel()
+@main enum CanicaMain {
+    @MainActor static func main() {
+        let application = NSApplication.shared
+        let delegate = AppDelegate()
+        application.delegate = delegate
+        application.run()
+    }
+}
 
-    init() {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var controller: AppController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
-        model.start()
+        let controller = AppController(model: AppModel(), login: LoginItemModel(service: SystemLoginItem()))
+        self.controller = controller
+        controller.start()
     }
 
-    var body: some Scene {
-        MenuBarExtra("Canica", systemImage: "computermouse") {
-            Button("Quit") { NSApplication.shared.terminate(nil) }
-        }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Opening the app again while it runs in the menu bar brings the window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        controller?.showWindow()
+        return true
     }
 }
