@@ -6,6 +6,8 @@
 	<string>io.github.gregvaz.canica</string>
 	<key>CFBundleName</key>
 	<string>Canica</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleDisplayName</key>
 	<string>Canica</string>
 	<key>CFBundleExecutable</key>

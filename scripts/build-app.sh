@@ -14,6 +14,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 cp "$bin_path/Canica" "$app/Contents/MacOS/Canica"
 cp "$root/Resources/Info.plist" "$app/Contents/Info.plist"
+cp "$root/Resources/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 for lproj in "$root"/Resources/*.lproj; do
     cp -R "$lproj" "$app/Contents/Resources/"
 done
