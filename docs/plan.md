@@ -16,7 +16,9 @@
 - The event tap requests only `otherMouseDown`, `otherMouseUp` and `scrollWheel`.
 - It must build with the Command Line Tools alone, through `swift build`.
 - Interface text in English and Spanish. Code, comments and commits in English.
-- Swift 6 language mode, no warnings.
+- Swift 6 language mode, no warnings from this package's code.
+- `@State` does not compile with the macOS 27 SDK and the Command Line Tools, because it became a macro whose plugin ships only with Xcode. Use the alias `typealias ViewState = SwiftUI.State` as `@ViewState` instead. Do not use `@Entry` or `#Preview` either.
+- Tests never post events, change the volume, or read or write the real settings file.
 
 ## Review focus
 
@@ -53,7 +55,7 @@
 **Produces:**
 
 ```swift
-public enum Control: String, Codable, CaseIterable, Sendable { case wheelClick, back, forward, tiltLeft, tiltRight }
+public enum Control: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable { case wheelClick, back, forward, tiltLeft, tiltRight }
 
 public struct MouseModel: Identifiable, Equatable, Sendable {
     public let id: String            // "mx-ergo"
@@ -125,12 +127,14 @@ public struct OrbitCamera: Equatable, Sendable {
 Rules the tests pin:
 
 - Buttons 2, 3 and 4 are `wheelClick`, `back` and `forward`. Other buttons return an empty decision.
-- Negative horizontal scroll is `tiltRight` and positive is `tiltLeft`, defined in one place, because the direction is still to be confirmed on the real mouse.
+- `InputEvent.scroll` carries the direction of the device, before macOS applies natural scrolling. Negative is `tiltRight` and positive is `tiltLeft`, defined in one place, because the direction is still to be confirmed on the real mouse.
 - A control assigned to `passThrough` is never swallowed, but still lights up.
 - The release of a button is swallowed exactly when its press was, whatever changed in between.
 - When `isActive` is false, presses and tilts pass through and do not light up.
 - Continuous scroll and zero horizontal scroll return an empty decision.
 - An assigned tilt swallows every event of the hold. The action runs on the first one, and again only after 0.3 s without tilt events in that direction. Actions that repeat run at most every 0.08 s.
+- A tilt action that is a shortcut, or any action other than the two volume ones, runs once per hold.
+- Each direction keeps its own timing: tilting left and then right at once runs both actions.
 - Tilt events set `pressed`; the interface turns the light off by itself, because there is no release event.
 - A missing file gives defaults. A damaged file, or one with `version` above 1, is copied to `config.backup.json` and gives defaults.
 - An unknown control or action in the file drops only that entry.
@@ -162,17 +166,20 @@ struct ActionRunner { func run(_ action: Action) }
 }
 ```
 
+- `EventTap` undoes natural scrolling (`NSEvent.isDirectionInvertedFromDevice`) before it reports a scroll. A scroll with a vertical part, or with Shift held, is not a tilt and passes through: macOS turns Shift plus the wheel into horizontal scroll.
 - The tap runs on a dedicated thread, so a slow interface never delays the mouse. The handler does not block: actions run on a separate queue.
 - On `tapDisabledByTimeout` or `tapDisabledByUserInput`, the tap is enabled again.
 - Events that Canica itself posts carry a marker in `eventSourceUserData` and are ignored.
 - `DeviceWatcher` uses IOKit matching notifications and never opens the device.
-- Mission Control, App Exposé and Show Desktop run `/System/Applications/Mission Control.app/Contents/MacOS/Mission Control` with no argument, `2` and `1`. Desktops use Control with the arrow keys. Media uses system-defined `NSEvent`s of subtype 8.
-- Without permission, the window explains why it is needed and opens the Accessibility settings. Canica notices the permission without a restart.
+- Mission Control, App Exposé and Show Desktop run `/System/Applications/Mission Control.app/Contents/MacOS/Mission Control` with no argument, `2` and `1`. Desktops use Control with the left and right arrow keys. Browser Back and Forward use Command with the left and right arrow keys, because Command+[ depends on the keyboard layout and fails on the Latin American one. Media uses system-defined `NSEvent`s of subtype 8.
+- `AppModel` notices the Accessibility permission without a restart, and stops the tap if it is withdrawn.
+- `CanicaApp.swift` starts as a minimal menu bar item with a quit command, enough to run the app. Task 3 completes it.
 
 - [ ] Implement, build without warnings, commit: `feat(app): connect the event tap, device detection and actions`.
 
 ## Task 3: Interface
 
+- [ ] Without permission, the window explains why it is needed and opens the Accessibility settings.
 - [ ] Window with connection state, permission notice, model area, labels and action picker, in English and Spanish.
 - [ ] Menu bar item: state, pause, open window, open at login (`SMAppService`), quit.
 - [ ] Shortcut recorder that accepts a key with at least one modifier, or a function key alone. Escape cancels.
@@ -183,7 +190,7 @@ struct ActionRunner { func run(_ action: Action) }
 ## Task 4: 3D model
 
 - [ ] Generate the MX Ergo body, ball, wheel and buttons in code. Each control is its own entity, so it can light up and be clicked.
-- [ ] Project each control's position to the view, and draw a line from it to its label.
+- [ ] Add `OrbitCamera.project(_ point: SIMD3<Double>, in size: CGSize) -> CGPoint` to the core, with tests. Project each control's position to the view with it, and draw a line from it to its label.
 - [ ] Drag turns the model within the limits of `OrbitCamera`. Reduce Motion turns off the light animation.
 - [ ] Render to an image and compare it with the real mouse before accepting it.
 - [ ] Commit: `feat(app): show the MX Ergo in 3D`.
