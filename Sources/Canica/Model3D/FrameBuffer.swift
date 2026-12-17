@@ -1,5 +1,6 @@
 import CoreGraphics
 import Darwin
+import Dispatch
 import Synchronization
 
 /// Page-aligned memory straight from the kernel. Unlike malloc, unmapping it gives every page back to
@@ -23,15 +24,22 @@ final class PageMemory: @unchecked Sendable {
     /// A typed view of the memory. The view must not outlive the `PageMemory`.
     func slab<T>(of type: T.Type, count: Int) -> Slab<T> {
         precondition(count * MemoryLayout<T>.stride <= byteCount)
-        return Slab(pointer: base.bindMemory(to: T.self, capacity: count), count: count)
+        return Slab(pointer: base.bindMemory(to: T.self, capacity: count), count: count, owner: self)
     }
 }
 
 /// A fixed run of trivial values that several threads may fill at once, each in its own part.
-/// There is no bounds check in release builds: callers stay inside `count`.
+/// There is no bounds check in release builds: callers stay inside `count`. It keeps its memory alive.
 struct Slab<T>: @unchecked Sendable {
     let pointer: UnsafeMutablePointer<T>
     let count: Int
+    private let owner: PageMemory
+
+    fileprivate init(pointer: UnsafeMutablePointer<T>, count: Int, owner: PageMemory) {
+        self.pointer = pointer
+        self.count = count
+        self.owner = owner
+    }
 
     subscript(index: Int) -> T {
         get {
@@ -47,6 +55,39 @@ struct Slab<T>: @unchecked Sendable {
     func fill(_ value: T, in range: Range<Int>) {
         (pointer + range.lowerBound).update(repeating: value, count: range.count)
     }
+
+    /// A copy of the values in page memory of their own, for data that stays and is only read.
+    init(copying values: [T]) {
+        self.init(count: values.count)
+        values.withUnsafeBufferPointer { source in
+            if let base = source.baseAddress { pointer.update(from: base, count: values.count) }
+        }
+    }
+
+    /// Copies a run of values to a place in this slab.
+    func copy(_ values: [T], to start: Int) {
+        precondition(start >= 0 && start + values.count <= count)
+        values.withUnsafeBufferPointer { source in
+            if let base = source.baseAddress { (pointer + start).update(from: base, count: values.count) }
+        }
+    }
+
+    /// Copies the values of another slab to a place in this one.
+    func copy(_ other: Slab<T>, to start: Int) {
+        precondition(start >= 0 && start + other.count <= count)
+        if other.count > 0 { (pointer + start).update(from: other.pointer, count: other.count) }
+    }
+
+    /// Room for `count` values, zeroed, in page memory of their own.
+    init(count: Int) {
+        guard let memory = PageMemory(bytes: count * MemoryLayout<T>.stride) else { fatalError("out of memory") }
+        self = memory.slab(of: T.self, count: count)
+    }
+}
+
+extension Slab: RandomAccessCollection {
+    var startIndex: Int { 0 }
+    var endIndex: Int { count }
 }
 
 /// Scratch memory that the bands of one picture borrow and give back, so that no more than one
@@ -104,4 +145,21 @@ final class FrameBuffer: Sendable {
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
+}
+
+enum Parallel {
+    /// `body(0)`, `body(1)`, ... computed on all cores and collected in order. For plain values only.
+    static func map<T>(count: Int, chunk: Int = 2048, _ body: @Sendable (Int) -> T) -> [T] {
+        guard count > 0, let memory = PageMemory(bytes: count * MemoryLayout<T>.stride) else { return [] }
+        let slab = memory.slab(of: T.self, count: count)
+        DispatchQueue.concurrentPerform(iterations: (count + chunk - 1) / chunk) { block in
+            for index in block * chunk..<min((block + 1) * chunk, count) { slab[index] = body(index) }
+        }
+        return Array(UnsafeBufferPointer(start: slab.pointer, count: count))
+    }
+}
+
+enum MemoryRelief {
+    /// Asks the allocator to give back the pages it keeps for freed memory.
+    static func trim() { _ = malloc_zone_pressure_relief(nil, 0) }
 }

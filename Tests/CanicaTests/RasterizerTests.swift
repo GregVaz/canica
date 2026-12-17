@@ -5,6 +5,25 @@ import Testing
 
 /// The rasterizer on shapes simple enough to know the answer. No GPU, no golden images.
 @Suite struct RasterizerTests {
+    /// A mesh under construction.
+    private struct Sketch {
+        var positions: [Vec3] = []
+        var normals: [Vec3] = []
+        var indices: [UInt32] = []
+        var materials: [UInt8] = []
+
+        init() {}
+
+        init(_ data: MeshData, material: UInt8) {
+            positions = data.positions
+            normals = data.normals
+            indices = data.indices
+            materials = [UInt8](repeating: material, count: data.indices.count / 3)
+        }
+
+        var mesh: TriangleMesh { TriangleMesh(positions: positions, normals: normals, indices: indices, materials: materials) }
+    }
+
     /// Looks along +z from the origin: x to the right, y up, `focal` pixels per unit at depth 1.
     private static func camera(width: Int, height: Int, focal: Float = 100, near: Float = 0.1) -> Projection {
         Projection(eye: .zero, right: Vec3(1, 0, 0), up: Vec3(0, 1, 0), forward: Vec3(0, 0, 1), focal: focal,
@@ -15,14 +34,14 @@ import Testing
         SIMD4(1, 0, 0, 1), SIMD4(0, 1, 0, 1), SIMD4(0, 0, 1, 1), SIMD4(1, 1, 1, 1),
     ]
 
-    private func flat(_ mesh: TriangleMesh) -> @Sendable (Fragment) -> SIMD4<Float> {
+    private func flat(_ mesh: Sketch) -> @Sendable (Fragment) -> SIMD4<Float> {
         let materials = mesh.materials
         return { fragment in Self.palette[Int(materials[fragment.triangle]) % Self.palette.count] }
     }
 
     /// A triangle that faces the camera, given by its corners on screen at depth `z`, counter-clockwise as seen.
     private func triangle(_ corners: [Vec2], z: Float, depths: [Float]? = nil, material: UInt8 = 0, width: Int, height: Int,
-                          focal: Float = 100, into mesh: inout TriangleMesh) {
+                          focal: Float = 100, into mesh: inout Sketch) {
         let base = UInt32(mesh.positions.count)
         for (index, corner) in corners.enumerated() {
             let z = depths?[index] ?? z
@@ -34,12 +53,12 @@ import Testing
         mesh.materials.append(material)
     }
 
-    private func draw(_ mesh: TriangleMesh, width: Int, height: Int, samples: Int = 2, bands: Int? = nil,
+    private func draw(_ mesh: Sketch, width: Int, height: Int, samples: Int = 2, bands: Int? = nil,
                       projection: Projection? = nil, culls: Bool = true,
                       shade: (@Sendable (Fragment) -> SIMD4<Float>)? = nil) throws -> FrameBuffer {
         let frame = try #require(FrameBuffer(width: width, height: height))
         let rasterizer = Rasterizer()
-        rasterizer.draw(mesh, projection: projection ?? Self.camera(width: width, height: height), into: frame,
+        rasterizer.draw(mesh.mesh, projection: projection ?? Self.camera(width: width, height: height), into: frame,
                         settings: .init(samples: samples, bands: bands, cullsBackFaces: culls), shade: shade ?? flat(mesh))
         return frame
     }
@@ -52,7 +71,7 @@ import Testing
     // MARK: Coverage
 
     @Test func aCoveredPixelHasTheColourAndAnUncoveredOneHasNothing() throws {
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         triangle([Vec2(2, 2), Vec2(2, 14), Vec2(14, 2)], z: 5, width: 16, height: 16, into: &mesh)
         let frame = try draw(mesh, width: 16, height: 16)
         let inside = frame.pixel(4, 4)
@@ -62,7 +81,7 @@ import Testing
     }
 
     @Test func aTriangleFacingAwayIsCulledUnlessAskedFor() throws {
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         triangle([Vec2(2, 2), Vec2(14, 2), Vec2(2, 14)], z: 5, width: 16, height: 16, into: &mesh)
         #expect(try draw(mesh, width: 16, height: 16).pixel(4, 4) == 0)
         #expect(alpha(try draw(mesh, width: 16, height: 16, culls: false).pixel(4, 4)) == 255)
@@ -70,7 +89,7 @@ import Testing
 
     @Test func theNearerTriangleWinsWhicheverIsDrawnFirst() throws {
         for order in [[0, 1], [1, 0]] {
-            var mesh = TriangleMesh()
+            var mesh = Sketch()
             for which in order {
                 let far = which == 0
                 triangle([Vec2(2, 2), Vec2(2, 14), Vec2(14, 2)], z: far ? 8 : 4, material: far ? 0 : 1,
@@ -83,7 +102,7 @@ import Testing
 
     @Test func aTrianglePiercedByAnotherShowsTheNearerPartOfEach() throws {
         // One triangle tilted so that its left half is nearer than the flat one and its right half farther.
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         triangle([Vec2(0, 0), Vec2(0, 16), Vec2(16, 0)], z: 6, material: 0, width: 16, height: 16, into: &mesh)
         triangle([Vec2(0, 0), Vec2(0, 16), Vec2(16, 0)], z: 0, depths: [3, 3, 24], material: 1, width: 16, height: 16, into: &mesh)
         let frame = try draw(mesh, width: 16, height: 16)
@@ -95,7 +114,7 @@ import Testing
 
     @Test func aFloorThatReachesBehindTheCameraIsClippedAndStillPerspectiveCorrect() throws {
         let width = 64, height = 64
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         // The floor y = -1 from 20 units in front of the camera to 20 units behind it.
         mesh.positions = [Vec3(-30, -1, 20), Vec3(30, -1, 20), Vec3(-30, -1, -20), Vec3(30, -1, -20)]
         mesh.normals = [Vec3](repeating: Vec3(0, 1, 0), count: 4)
@@ -123,7 +142,7 @@ import Testing
     }
 
     @Test func aTriangleEntirelyBehindTheCameraIsNotDrawn() throws {
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         mesh.positions = [Vec3(-1, -1, -3), Vec3(1, -1, -3), Vec3(0, 1, -3)]
         mesh.normals = [Vec3](repeating: Vec3(0, 0, 1), count: 3)
         mesh.indices = [0, 1, 2]
@@ -157,7 +176,7 @@ import Testing
 
     @Test func aFanOfTrianglesLeavesNoHolesAndSamplesLandingOnTheEdgesCountOnce() throws {
         // A square split into a fan around a corner of the pixel grid: the seams run through pixel corners and centres.
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         let corners = [Vec2(4, 4), Vec2(12, 4), Vec2(12, 12), Vec2(4, 12)], centre = Vec2(8, 8)
         for index in 0..<4 {
             triangle([centre, corners[(index + 1) % 4], corners[index]], z: 5, material: UInt8(index), width: 16, height: 16, into: &mesh)
@@ -177,7 +196,7 @@ import Testing
 
     @Test func anEdgeAcrossAPixelGivesTheFractionOfCoverageAsAlphaWithoutAFringe() throws {
         // The right edge of a rectangle at x = 8.5 px: the pixel column 8 is half covered.
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         triangle([Vec2(2, 2), Vec2(2, 14), Vec2(8.5, 14)], z: 5, width: 16, height: 16, into: &mesh)
         triangle([Vec2(2, 2), Vec2(8.5, 14), Vec2(8.5, 2)], z: 5, width: 16, height: 16, into: &mesh)
         let frame = try draw(mesh, width: 16, height: 16, samples: 2, shade: { _ in SIMD4(0.2, 0.5, 0.8, 1) })
@@ -192,7 +211,7 @@ import Testing
     }
 
     @Test func moreSamplesGiveMoreLevelsOfAlphaAlongASlantedEdge() throws {
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         triangle([Vec2(1, 1), Vec2(1, 15), Vec2(15.3, 10.7)], z: 5, width: 16, height: 16, into: &mesh)
         func levels(_ samples: Int) throws -> Int {
             let frame = try draw(mesh, width: 16, height: 16, samples: samples)
@@ -205,7 +224,7 @@ import Testing
     // MARK: Bands
 
     @Test func theSamePictureComesWhateverTheNumberOfBands() throws {
-        var mesh = Sphere.mesh(center: Vec3(0, 0, 6), radius: 1.5, columns: 48, rows: 24).triangles(material: 1)
+        var mesh = Sketch(Sphere.mesh(center: Vec3(0, 0, 6), radius: 1.5, columns: 48, rows: 24), material: 1)
         triangle([Vec2(5, 5), Vec2(5, 58), Vec2(40, 5)], z: 8, material: 0, width: 64, height: 64, into: &mesh)
         let shade: @Sendable (Fragment) -> SIMD4<Float> = { SIMD4($0.b1, $0.b2, 0.5, 1) }
         let reference = try draw(mesh, width: 64, height: 64, samples: 2, bands: 1, shade: shade)
@@ -219,14 +238,14 @@ import Testing
     }
 
     @Test func aSphereIsDrawnFromTheOutside() throws {
-        let mesh = Sphere.mesh(center: Vec3(0, 0, 6), radius: 1.5, columns: 48, rows: 24).triangles(material: 1)
+        let mesh = Sketch(Sphere.mesh(center: Vec3(0, 0, 6), radius: 1.5, columns: 48, rows: 24), material: 1)
         let frame = try draw(mesh, width: 64, height: 64)
         #expect(alpha(frame.pixel(32, 32)) == 255)
         #expect(frame.pixel(2, 2) == 0)
     }
 
     @Test func theImageKeepsItsMemoryAfterTheFrameBufferIsGone() throws {
-        var mesh = TriangleMesh()
+        var mesh = Sketch()
         triangle([Vec2(2, 2), Vec2(2, 14), Vec2(14, 2)], z: 5, width: 16, height: 16, into: &mesh)
         var frame: FrameBuffer? = try draw(mesh, width: 16, height: 16)
         let image = try #require(frame?.makeImage())

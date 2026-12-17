@@ -1,7 +1,6 @@
 import AppKit
 import CanicaCore
-import Metal
-import RealityKit
+import simd
 
 /// What the picture shows. Two equal requests give the same picture.
 struct RenderRequest: Equatable {
@@ -13,122 +12,89 @@ struct RenderRequest: Equatable {
     var selected: Control?
     var appearance: ModelAppearance
     var accent: CGColor
-    /// Extra entities, for tests: a marker at a point of the model.
+    /// Extra spheres, for tests: a marker at a point of the model.
     var markers: [Vec3] = []
+    /// While the model is being turned: a picture with fewer pixels (when the window is large) is
+    /// enough, since the next one follows at once. The final picture is drawn when the turning stops.
+    var isDraft = false
 }
 
 /// Draws the 3D mouse into a picture, only when asked. Nothing runs while nothing changes.
 @MainActor final class MouseRenderer {
-    enum Failure: Error { case noMetal, noRenderer, noTexture }
+    private let engine: Engine
 
-    private let device: MTLDevice
-    private let renderer: RealityRenderer
-    private let scene: ErgoScene
-    private let camera = PerspectiveCamera()
-    private let markerRoot = Entity()
-    private var texture: MTLTexture?
-    private var request: RenderRequest?
-    private var framesSinceChange = 0
+    /// Number of pixels above which a draft is drawn smaller.
+    nonisolated static let draftPixelBudget = 1_600_000
 
-    /// Builds the scene from generated meshes. Call `MouseRenderer.make` instead of `init`.
-    private init(meshes: [ErgoPart: MeshData], appearance: ModelAppearance, accent: CGColor) async throws {
-        guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.noMetal }
-        self.device = device
-        renderer = try RealityRenderer()
-        scene = try ErgoScene(meshes: meshes, materials: ErgoMaterials(appearance: appearance, accent: accent))
-        renderer.entities.append(scene.root)
-        renderer.entities.append(markerRoot)
-        renderer.entities.append(camera)
-        renderer.activeCamera = camera
-        camera.camera.fieldOfViewOrientation = .vertical
-        renderer.cameraSettings.colorBackground = .color(CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-        renderer.cameraSettings.antialiasing = .multisample4X
-        renderer.lighting.resource = try await EnvironmentResource(equirectangular: ModelLighting.environmentImage())
-
-        let key = DirectionalLight()
-        key.light.intensity = 4000
-        key.look(at: .zero, from: [0.3, 0.6, 0.5], relativeTo: nil)
-        renderer.entities.append(key)
-        let rim = DirectionalLight()
-        rim.light.intensity = 1800
-        rim.look(at: .zero, from: [-0.5, 0.2, -0.4], relativeTo: nil)
-        renderer.entities.append(rim)
+    private init(scene: ModelScene) {
+        engine = Engine(scene: scene)
     }
 
-    static func make(meshes: [ErgoPart: MeshData], appearance: ModelAppearance, accent: CGColor) async throws -> MouseRenderer {
-        try await MouseRenderer(meshes: meshes, appearance: appearance, accent: accent)
-    }
+    /// Builds the renderer for a model that is already in one mesh.
+    static func make(scene: ModelScene) -> MouseRenderer { MouseRenderer(scene: scene) }
 
-    /// Draws the request and returns the picture, or nil if it could not be drawn.
+    /// Builds the renderer from the parts of the model.
+    static func make(meshes: [ErgoPart: MeshData]) -> MouseRenderer { MouseRenderer(scene: ErgoGeometry.scene(from: meshes)) }
+
+    /// Draws the request and returns the picture, or nil if it could not be drawn. The work runs off the main thread.
     func render(_ request: RenderRequest) async -> CGImage? {
-        let materials = ErgoMaterials(appearance: request.appearance, accent: request.accent)
-        scene.apply(lit: request.lit, selected: request.selected, materials: materials)
-        updateMarkers(request.markers)
-        place(camera: request)
-        guard let texture = texture(width: request.width, height: request.height) else { return nil }
+        let engine = engine
+        return await Task.detached(priority: .userInitiated) { engine.render(request) }.value
+    }
 
-        // The first frames after a change load what the change needs; the last one is the picture.
-        let frames = self.request == request ? 1 : 3
-        self.request = request
-        for _ in 0..<frames {
-            let finished = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-                do {
-                    try renderer.updateAndRender(deltaTime: 1.0 / 60, cameraOutput: .init(.singleProjection(colorTexture: texture)),
-                                                 onComplete: { _ in continuation.resume(returning: true) })
-                } catch {
-                    continuation.resume(returning: false)
-                }
+    /// Frees the memory kept between pictures: the next picture asks for it again.
+    func releaseTexture() { engine.release() }
+
+    /// Size in bytes of the mesh.
+    var meshBytes: Int { engine.meshBytes }
+
+    /// The part that does the drawing, off the main actor. Pictures are drawn one at a time.
+    private final class Engine: Sendable {
+        let scene: ModelScene
+        let rasterizer = Rasterizer()
+
+        init(scene: ModelScene) { self.scene = scene }
+
+        var meshBytes: Int { scene.byteCount }
+
+        func release() { rasterizer.release() }
+
+        func render(_ request: RenderRequest) -> CGImage? {
+            var width = request.width, height = request.height
+            var samples = 2
+            if request.isDraft, width * height > MouseRenderer.draftPixelBudget {
+                let scale = (Double(MouseRenderer.draftPixelBudget) / Double(width * height)).squareRoot()
+                width = max(Int((Double(width) * scale).rounded()), 1)
+                height = max(Int((Double(height) * scale).rounded()), 1)
+            } else if !request.isDraft {
+                samples = 3
             }
-            if !finished { return nil }
-        }
-        return Self.image(from: texture)
-    }
+            guard let frame = FrameBuffer(width: width, height: height) else { return nil }
+            let size = CGSize(width: width, height: height)
+            let camera = request.camera
+            let basis = camera.basis
+            let projection = Projection(eye: camera.eye.floats, right: basis.right.floats, up: basis.up.floats, forward: basis.forward.floats,
+                                        focal: Float(OrbitCamera.pixelsPerMillimetre(in: size) * OrbitCamera.distance),
+                                        centre: Vec2(Float(width) / 2, Float(height) / 2), near: 20)
+            var lighting = Lighting(projection: projection, dark: request.appearance == .dark, ballCentre: ErgoShape.ballCenter,
+                                    shadowCentre: Vec2(2, 66), shadowRadii: Vec2(64, 88))
+            // The shadow falls away from the key light.
+            let away = Vec2(-lighting.keyDirection.x, -lighting.keyDirection.z)
+            if simd_length(away) > 0.01 { lighting.shadowCentre += simd_normalize(away) * 8 }
 
-    /// Frees the GPU memory of the picture.
-    func releaseTexture() {
-        texture = nil
-        request = nil
-    }
-
-    // MARK: Pieces
-
-    private func place(camera request: RenderRequest) {
-        let size = CGSize(width: request.width, height: request.height)
-        let eye = request.camera.eye, target = OrbitCamera.target
-        camera.camera.fieldOfViewInDegrees = Float(OrbitCamera.verticalFieldOfView(in: size) * 180 / .pi)
-        camera.camera.near = 0.05
-        camera.camera.far = 2
-        camera.look(at: SIMD3<Float>(Float(target.x), Float(target.y), Float(target.z)) * 0.001,
-                    from: SIMD3<Float>(Float(eye.x), Float(eye.y), Float(eye.z)) * 0.001, relativeTo: nil)
-    }
-
-    private func updateMarkers(_ points: [Vec3]) {
-        markerRoot.children.removeAll()
-        for point in points {
-            let marker = ModelEntity(mesh: .generateSphere(radius: 0.002),
-                                     materials: [UnlitMaterial(color: NSColor(red: 1, green: 0, blue: 1, alpha: 1))])
-            marker.position = point * 0.001
-            markerRoot.addChild(marker)
+            var mesh = scene.mesh
+            let table = ErgoMaterials(appearance: request.appearance, accent: request.accent)
+                .table(lit: request.lit, selected: request.selected)
+            for point in request.markers {
+                mesh = mesh.appending(Sphere.mesh(center: point, radius: 2, columns: 16, rows: 8).triangles(material: ErgoMaterials.marker))
+            }
+            let shader = Shading.shader(mesh: mesh, materials: table, lighting: lighting, seams: scene.seams, focal: projection.focal)
+            rasterizer.draw(mesh, projection: projection, into: frame, settings: .init(samples: samples), shade: shader)
+            return frame.makeImage()
         }
     }
+}
 
-    private func texture(width: Int, height: Int) -> MTLTexture? {
-        if let texture, texture.width == width, texture.height == height { return texture }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        descriptor.storageMode = .shared
-        texture = device.makeTexture(descriptor: descriptor)
-        return texture
-    }
-
-    private static func image(from texture: MTLTexture) -> CGImage? {
-        let width = texture.width, height = texture.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        texture.getBytes(&pixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    }
+extension SIMD3<Double> {
+    var floats: SIMD3<Float> { SIMD3<Float>(Float(x), Float(y), Float(z)) }
 }

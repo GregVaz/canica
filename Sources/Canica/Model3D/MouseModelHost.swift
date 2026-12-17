@@ -12,10 +12,8 @@ import Observation
     /// Changes whenever the window opens, so that its views ask for a picture again.
     private(set) var epoch = 0
     private(set) var isActive = false
-    /// True once the model could not be built, for example with no GPU.
-    private(set) var isUnavailable = false
 
-    @ObservationIgnored private var meshes: Task<[ErgoPart: MeshData], Never>?
+    @ObservationIgnored private var geometry: Task<ModelScene, Never>?
     @ObservationIgnored private var building: Task<MouseRenderer?, Never>?
     @ObservationIgnored private var renderer: MouseRenderer?
     @ObservationIgnored private var pending: RenderRequest?
@@ -26,12 +24,11 @@ import Observation
     func wake() {
         isActive = true
         epoch += 1
-        isUnavailable = false
-        _ = geometry()
+        _ = scene()
     }
 
-    /// Called when the window closes: frees the renderer and the picture. The geometry stays, since
-    /// generating it again would cost more than the few megabytes it holds.
+    /// Called when the window closes: frees the renderer, its memory and the picture, and the geometry
+    /// with them: generating it again costs about as much as the first time, once per opening.
     func release() {
         isActive = false
         pending = nil
@@ -39,12 +36,15 @@ import Observation
         building = nil
         renderer?.releaseTexture()
         renderer = nil
+        geometry?.cancel()
+        geometry = nil
         image = nil
+        MemoryRelief.trim()
     }
 
     /// Asks for a picture. Only the newest request is drawn: while one is in progress the rest collapse into one.
     func request(_ request: RenderRequest) {
-        guard isActive, !isUnavailable else { return }
+        guard isActive else { return }
         pending = request
         guard drainEpoch != epoch else { return }
         drainEpoch = epoch
@@ -62,29 +62,28 @@ import Observation
         }
     }
 
-    private func geometry() -> Task<[ErgoPart: MeshData], Never> {
-        if let meshes { return meshes }
-        let task = Task.detached(priority: .userInitiated) { ErgoGeometry.generate() }
-        meshes = task
+    private func scene() -> Task<ModelScene, Never> {
+        if let geometry { return geometry }
+        let task = Task.detached(priority: .userInitiated) {
+            let scene = ErgoGeometry.makeScene()
+            // Generating leaves tens of megabytes of freed grids in the allocator: hand them back.
+            MemoryRelief.trim()
+            return scene
+        }
+        geometry = task
         return task
     }
 
     private func currentRenderer(appearance: ModelAppearance, accent: CGColor) async -> MouseRenderer? {
         if let renderer { return renderer }
         if building == nil {
-            let meshes = geometry()
-            building = Task { @MainActor in
-                try? await MouseRenderer.make(meshes: await meshes.value, appearance: appearance, accent: accent)
-            }
+            let scene = scene()
+            building = Task { @MainActor in MouseRenderer.make(scene: await scene.value) }
         }
         let made = await building?.value
         building = nil
-        guard isActive else { return nil }
-        if let made {
-            if renderer == nil { renderer = made }
-        } else {
-            isUnavailable = true
-        }
+        guard isActive, let made else { return nil }
+        if renderer == nil { renderer = made }
         return renderer
     }
 }

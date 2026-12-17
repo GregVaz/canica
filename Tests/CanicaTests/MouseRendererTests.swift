@@ -1,23 +1,16 @@
 import AppKit
 import CanicaCore
-import Metal
 import simd
 import Testing
 @testable import Canica
 
-/// These draw with RealityKit and Metal. Where there is no GPU (some virtual machines), they are
-/// skipped, never passed silently.
-@Suite(.serialized, .enabled(if: MTLCreateSystemDefaultDevice() != nil, "needs a Metal device")) @MainActor struct MouseRendererTests {
+/// The renderer draws on the CPU, so these run wherever the tests do.
+@Suite(.serialized) @MainActor struct MouseRendererTests {
     private static let accent = CGColor(srgbRed: 0.04, green: 0.56, blue: 0.42, alpha: 1)
 
-    private func renderer() async throws -> MouseRenderer {
+    private func renderer() -> MouseRenderer {
         // Nothing else in the scene: the markers must not be hidden behind the model.
-        let meshes: [ErgoPart: MeshData] = [.greenLight: Sphere.mesh(center: Vec3(0, -50, 0), radius: 1, columns: 8, rows: 4)]
-        do {
-            return try await MouseRenderer.make(meshes: meshes, appearance: .light, accent: Self.accent)
-        } catch {
-            try Test.cancel("RealityKit cannot render here: \(error)")
-        }
+        MouseRenderer.make(meshes: [.greenLight: Sphere.mesh(center: Vec3(0, -50, 0), radius: 1, columns: 8, rows: 4)])
     }
 
     private func request(_ camera: OrbitCamera, size: CGSize = CGSize(width: 400, height: 350), markers: [Vec3] = [],
@@ -49,7 +42,7 @@ import Testing
     }
 
     @Test func aMarkerAppearsWhereTheCameraProjectsItsPoint() async throws {
-        let renderer = try await renderer()
+        let renderer = renderer()
         let cameras = [OrbitCamera.start, OrbitCamera(yaw: -1.2, pitch: 0.4), OrbitCamera(yaw: 2.5, pitch: 1.2),
                        OrbitCamera(yaw: 0, pitch: 0.1)]
         let sizes = [CGSize(width: 400, height: 350), CGSize(width: 520, height: 300)]
@@ -68,18 +61,70 @@ import Testing
     }
 
     @Test func theSamePictureComesFromTheSameRequest() async throws {
-        let renderer = try await renderer()
+        let renderer = renderer()
         let first = try #require(await renderer.render(request(.start)))
         let second = try #require(await renderer.render(request(.start)))
         #expect(first.dataProvider?.data == second.dataProvider?.data)
     }
 
     @Test func theBackgroundIsTransparent() async throws {
-        let renderer = try await renderer()
+        let renderer = renderer()
         let image = try #require(await renderer.render(request(.start)))
         #expect(image.alphaInfo == .premultipliedFirst)
         let data = try #require(image.dataProvider?.data) as Data
         #expect(data[3] == 0, "the corner has no alpha")
+    }
+
+    private func bytes(_ image: CGImage) throws -> [UInt8] {
+        Array(try #require(image.dataProvider?.data) as Data)
+    }
+
+    @Test func everyPixelIsAValidPremultipliedColourInBothAppearances() async throws {
+        let renderer = renderer()
+        for appearance in [ModelAppearance.light, .dark] {
+            var asked = request(OrbitCamera(yaw: 0.6, pitch: 0.8), markers: [Vec3(0, 0, 60)])
+            asked.appearance = appearance
+            let pixels = try bytes(try #require(await renderer.render(asked)))
+            var partial = 0
+            for index in stride(from: 0, to: pixels.count, by: 4) {
+                let alpha = pixels[index + 3]
+                #expect(pixels[index] <= alpha && pixels[index + 1] <= alpha && pixels[index + 2] <= alpha, "\(appearance) pixel \(index / 4)")
+                if alpha > 0 && alpha < 255 { partial += 1 }
+            }
+            #expect(partial > 50, "edges and the shadow have partial alpha")
+        }
+    }
+
+    @Test func theShadowOnTheDeskIsFaintAndHasNoColour() async throws {
+        let renderer = renderer()
+        let pixels = try bytes(try #require(await renderer.render(request(OrbitCamera(yaw: 0.4, pitch: 1.0)))))
+        var strongest = 0
+        for index in stride(from: 0, to: pixels.count, by: 4) where pixels[index + 3] > 0 {
+            #expect(pixels[index] == 0 && pixels[index + 1] == 0 && pixels[index + 2] == 0, "a shadow is black")
+            strongest = max(strongest, Int(pixels[index + 3]))
+        }
+        #expect(strongest > 20 && strongest < 130, "subtle, not a dark patch: \(strongest)")
+    }
+
+    @Test func aDraftOfALargeWindowHasFewerPixelsButTheSameShape() async throws {
+        let renderer = renderer()
+        var large = request(.start, size: CGSize(width: 2400, height: 1800))
+        let final = try #require(await renderer.render(large))
+        #expect(final.width == 2400 && final.height == 1800)
+        large.isDraft = true
+        let draft = try #require(await renderer.render(large))
+        #expect(draft.width * draft.height <= MouseRenderer.draftPixelBudget + draft.width + draft.height)
+        #expect(abs(Double(draft.width) / Double(draft.height) - 4.0 / 3.0) < 0.01)
+        var small = request(.start)
+        small.isDraft = true
+        #expect(try #require(await renderer.render(small)).width == 400, "a small window needs no draft")
+    }
+
+    @Test func releasingTheMemoryOfTheRendererDoesNotChangeTheNextPicture() async throws {
+        let renderer = renderer()
+        let before = try bytes(try #require(await renderer.render(request(.start))))
+        renderer.releaseTexture()
+        #expect(try bytes(try #require(await renderer.render(request(.start)))) == before)
     }
 
     // MARK: The host
@@ -97,7 +142,7 @@ import Testing
         host.wake()
         let rest = request(.start, size: CGSize(width: 300, height: 260))
         host.request(rest)
-        let unlit = try #require(await waitForPicture(host, differentFrom: nil), "unavailable: \(host.isUnavailable), active: \(host.isActive)")
+        let unlit = try #require(await waitForPicture(host, differentFrom: nil), "active: \(host.isActive)")
         #expect(unlit.width == 300 && unlit.height == 260)
 
         var lit = rest

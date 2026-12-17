@@ -160,16 +160,10 @@ struct Grid2D: Sendable {
         self.step = step
         columns = Int(((maximum.x - minimum.x) / step).rounded(.up)) + 1
         rows = Int(((maximum.y - minimum.y) / step).rounded(.up)) + 1
-        let columns = self.columns, rows = self.rows
-        let buffer = UnsafeMutableBufferPointer<Float>.allocate(capacity: columns * rows)
-        defer { buffer.deallocate() }
-        nonisolated(unsafe) let output = buffer
-        DispatchQueue.concurrentPerform(iterations: rows) { row in
-            for column in 0..<columns {
-                output[row * columns + column] = function(minimum + Vec2(Float(column), Float(row)) * step)
-            }
+        let columns = self.columns
+        values = Parallel.map(count: columns * rows, chunk: columns) { index in
+            function(minimum + Vec2(Float(index % columns), Float(index / columns)) * step)
         }
-        values = Array(buffer)
     }
 
     func value(at p: Vec2) -> Float {

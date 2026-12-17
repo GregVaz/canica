@@ -3,42 +3,110 @@ import Foundation
 import simd
 
 /// Indexed triangles with a normal and an occlusion factor per vertex, and a material number per triangle.
+/// The data sits in page memory, so that it goes back to the system when the mesh is dropped.
 struct TriangleMesh: Sendable {
-    var positions: [Vec3] = []
-    var normals: [Vec3] = []
-    /// 1 where the surface is open, towards 0 where it is closed in. Empty means open everywhere.
-    var occlusion: [Float] = []
-    var indices: [UInt32] = []
-    var materials: [UInt8] = []
+    /// A piece of a mesh, as plain arrays, to be joined with others.
+    struct Part {
+        var positions: [Vec3]
+        var normals: [Vec3]
+        /// 1 where the surface is open, towards 0 where it is closed in. Empty means open everywhere.
+        var occlusion: [Float] = []
+        var indices: [UInt32]
+        var materials: [UInt8]
+
+        init(positions: [Vec3], normals: [Vec3], occlusion: [Float] = [], indices: [UInt32], materials: [UInt8]) {
+            self.positions = positions
+            self.normals = normals
+            self.occlusion = occlusion
+            self.indices = indices
+            self.materials = materials
+        }
+
+        init(_ data: MeshData, material: UInt8) {
+            self.init(positions: data.positions, normals: data.normals, occlusion: data.occlusion, indices: data.indices,
+                      materials: [UInt8](repeating: material, count: data.indices.count / 3))
+        }
+    }
+
+    let positions: Slab<Vec3>
+    let normals: Slab<Vec3>
+    /// Empty means open everywhere.
+    let occlusion: Slab<Float>
+    let indices: Slab<UInt32>
+    let materials: Slab<UInt8>
 
     var triangleCount: Int { indices.count / 3 }
 
-    init() {}
-
-    init(_ data: MeshData, material: UInt8) {
-        positions = data.positions
-        normals = data.normals
-        occlusion = data.occlusion
-        indices = data.indices
-        materials = [UInt8](repeating: material, count: data.indices.count / 3)
+    /// The parts joined in one mesh, in order.
+    init(parts: [Part]) {
+        let vertexCount = parts.reduce(0) { $0 + $1.positions.count }
+        let hasOcclusion = parts.contains { !$0.occlusion.isEmpty }
+        positions = Slab(count: vertexCount)
+        normals = Slab(count: vertexCount)
+        occlusion = Slab(count: hasOcclusion ? vertexCount : 0)
+        indices = Slab(count: parts.reduce(0) { $0 + $1.indices.count })
+        materials = Slab(count: parts.reduce(0) { $0 + $1.materials.count })
+        var vertexBase = 0, indexBase = 0, triangleBase = 0
+        for part in parts {
+            positions.copy(part.positions, to: vertexBase)
+            normals.copy(part.normals, to: vertexBase)
+            if hasOcclusion {
+                occlusion.copy(part.occlusion.isEmpty ? [Float](repeating: 1, count: part.positions.count) : part.occlusion, to: vertexBase)
+            }
+            for (offset, vertex) in part.indices.enumerated() { indices[indexBase + offset] = vertex + UInt32(vertexBase) }
+            materials.copy(part.materials, to: triangleBase)
+            vertexBase += part.positions.count
+            indexBase += part.indices.count
+            triangleBase += part.materials.count
+        }
     }
 
-    mutating func append(_ other: TriangleMesh) {
-        let base = UInt32(positions.count)
-        let hadOcclusion = !occlusion.isEmpty || positions.isEmpty
-        if hadOcclusion || !other.occlusion.isEmpty {
-            if occlusion.isEmpty { occlusion = [Float](repeating: 1, count: positions.count) }
-            occlusion += other.occlusion.isEmpty ? [Float](repeating: 1, count: other.positions.count) : other.occlusion
+    /// Meshes joined in one, in order, copying straight from page memory to page memory.
+    init(joining meshes: [TriangleMesh]) {
+        let vertexCount = meshes.reduce(0) { $0 + $1.positions.count }
+        let hasOcclusion = meshes.contains { $0.occlusion.count > 0 }
+        positions = Slab(count: vertexCount)
+        normals = Slab(count: vertexCount)
+        occlusion = Slab(count: hasOcclusion ? vertexCount : 0)
+        indices = Slab(count: meshes.reduce(0) { $0 + $1.indices.count })
+        materials = Slab(count: meshes.reduce(0) { $0 + $1.materials.count })
+        var vertexBase = 0, indexBase = 0, triangleBase = 0
+        for mesh in meshes {
+            positions.copy(mesh.positions, to: vertexBase)
+            normals.copy(mesh.normals, to: vertexBase)
+            if hasOcclusion {
+                if mesh.occlusion.count > 0 {
+                    occlusion.copy(mesh.occlusion, to: vertexBase)
+                } else {
+                    occlusion.fill(1, in: vertexBase..<vertexBase + mesh.positions.count)
+                }
+            }
+            for offset in 0..<mesh.indices.count { indices[indexBase + offset] = mesh.indices[offset] + UInt32(vertexBase) }
+            materials.copy(mesh.materials, to: triangleBase)
+            vertexBase += mesh.positions.count
+            indexBase += mesh.indices.count
+            triangleBase += mesh.materials.count
         }
-        positions += other.positions
-        normals += other.normals
-        indices += other.indices.map { $0 + base }
-        materials += other.materials
+    }
+
+    init(positions: [Vec3], normals: [Vec3], occlusion: [Float] = [], indices: [UInt32], materials: [UInt8]) {
+        self.init(parts: [Part(positions: positions, normals: normals, occlusion: occlusion, indices: indices, materials: materials)])
+    }
+
+    /// This mesh followed by another.
+    func appending(_ other: TriangleMesh) -> TriangleMesh {
+        TriangleMesh(joining: [self, other])
+    }
+
+    /// Memory taken, in bytes.
+    var byteCount: Int {
+        positions.count * MemoryLayout<Vec3>.stride + normals.count * MemoryLayout<Vec3>.stride + occlusion.count * 4
+            + indices.count * 4 + materials.count
     }
 }
 
 extension MeshData {
-    func triangles(material: UInt8) -> TriangleMesh { TriangleMesh(self, material: material) }
+    func triangles(material: UInt8) -> TriangleMesh { TriangleMesh(parts: [TriangleMesh.Part(self, material: material)]) }
 }
 
 /// A pinhole camera: `focal` is the number of pixels per unit at depth 1, and `centre` the pixel the
@@ -464,7 +532,7 @@ final class Rasterizer: Sendable {
         let noise = Float(hash(x, y) & 1023) / 1024 - 0.5
         let alphaByte = Int((alpha * 255).rounded())
         func channel(_ value: Float) -> UInt32 {
-            let encoded = encode(min(max(value, 0), 1)) * alpha * 255 + noise
+            let encoded = encode(value.isNaN ? 0 : min(max(value, 0), 1)) * alpha * 255 + noise
             return UInt32(min(max(Int(encoded.rounded()), 0), alphaByte))
         }
         return UInt32(alphaByte) << 24 | channel(straight.x) << 16 | channel(straight.y) << 8 | channel(straight.z)

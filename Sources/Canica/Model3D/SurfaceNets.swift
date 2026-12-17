@@ -5,7 +5,6 @@ import simd
 struct MeshData: Sendable {
     var positions: [Vec3] = []
     var normals: [Vec3] = []
-    var uvs: [Vec2] = []
     /// 1 where the surface is open, towards 0 where it is closed in. Filled after the mesh is made.
     var occlusion: [Float] = []
     var indices: [UInt32] = []
@@ -25,14 +24,20 @@ enum SurfaceNets {
     static func mesh(of field: @escaping Field, lower: Vec3, upper: Vec3, voxel: Float) -> MeshData {
         let span = (upper - lower) / voxel
         let nx = Int(span.x.rounded(.up)) + 2, ny = Int(span.y.rounded(.up)) + 2, nz = Int(span.z.rounded(.up)) + 2
-        let values = sample(field, lower: lower, voxel: voxel, nx: nx, ny: ny, nz: nz)
+        // The grids are the big transients of building a mesh: in page memory, they go back to the system when done.
+        guard let valueMemory = PageMemory(bytes: nx * ny * nz * MemoryLayout<Float>.stride),
+              let vertexMemory = PageMemory(bytes: nx * ny * nz * MemoryLayout<Int32>.stride) else { return MeshData() }
+        let values = valueMemory.slab(of: Float.self, count: nx * ny * nz)
+        sample(field, into: values, lower: lower, voxel: voxel, nx: nx, ny: ny, nz: nz)
 
         func at(_ x: Int, _ y: Int, _ z: Int) -> Float { values[(z * ny + y) * nx + x] }
         let strideY = nx, strideZ = nx * ny
 
         // One vertex per crossed cell, at the mean of the edge crossings.
-        var cellVertex = [Int32](repeating: -1, count: nx * ny * nz)
+        let cellVertex = vertexMemory.slab(of: Int32.self, count: nx * ny * nz)
+        cellVertex.fill(-1, in: 0..<nx * ny * nz)
         var positions: [Vec3] = []
+        positions.reserveCapacity(nx * ny * nz / 40)
         let corners: [(Int, Int, Int)] = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)]
         let edges: [(Int, Int)] = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
         var cornerValues = [Float](repeating: 0, count: 8)
@@ -95,20 +100,17 @@ enum SurfaceNets {
         }
 
         let (projected, normals) = refine(positions, with: field, voxel: voxel)
-        var mesh = MeshData(positions: projected, normals: normals, uvs: [], indices: indices)
+        var mesh = MeshData(positions: projected, normals: normals, indices: indices)
         mesh.dropUnusedVertices()
         return mesh
     }
 
     /// Samples the field on the grid. Blocks far from the surface are filled from one sample instead.
-    private static func sample(_ field: @escaping Field, lower: Vec3, voxel: Float, nx: Int, ny: Int, nz: Int) -> [Float] {
+    private static func sample(_ field: @escaping Field, into values: Slab<Float>, lower: Vec3, voxel: Float, nx: Int, ny: Int, nz: Int) {
         let block = 6
         let blocksX = (nx + block - 1) / block, blocksY = (ny + block - 1) / block, blocksZ = (nz + block - 1) / block
         // The fields are not exact distances: keep a wide margin before trusting a far block.
         let reach = Float(block) * voxel * 0.87 * 1.6
-        let values = UnsafeMutableBufferPointer<Float>.allocate(capacity: nx * ny * nz)
-        defer { values.deallocate() }
-        nonisolated(unsafe) let output = values
         DispatchQueue.concurrentPerform(iterations: blocksX * blocksY * blocksZ) { index in
             let bx = index % blocksX, by = (index / blocksX) % blocksY, bz = index / (blocksX * blocksY)
             let x0 = bx * block, y0 = by * block, z0 = bz * block
@@ -119,60 +121,50 @@ enum SurfaceNets {
             for z in z0..<z1 {
                 for y in y0..<y1 {
                     for x in x0..<x1 {
-                        output[(z * ny + y) * nx + x] = far ? centre : field(lower + Vec3(Float(x), Float(y), Float(z)) * voxel)
+                        values[(z * ny + y) * nx + x] = far ? centre : field(lower + Vec3(Float(x), Float(y), Float(z)) * voxel)
                     }
                 }
             }
         }
-        return Array(values)
     }
 
     /// Moves each vertex onto the surface and reads its normal from the field.
     private static func refine(_ positions: [Vec3], with field: @escaping Field, voxel: Float) -> ([Vec3], [Vec3]) {
-        let count = positions.count
-        var moved = positions
-        var normals = [Vec3](repeating: Vec3(0, 1, 0), count: count)
+        let moved = Slab<Vec3>(count: positions.count), normals = Slab<Vec3>(count: positions.count)
         let chunk = 2048
-        moved.withUnsafeMutableBufferPointer { movedBuffer in
-            normals.withUnsafeMutableBufferPointer { normalBuffer in
-                nonisolated(unsafe) let movedOut = movedBuffer
-                nonisolated(unsafe) let normalOut = normalBuffer
-                DispatchQueue.concurrentPerform(iterations: (count + chunk - 1) / chunk) { block in
-                    for index in block * chunk..<min((block + 1) * chunk, count) {
-                        var p = positions[index]
-                        for _ in 0..<2 {
-                            let distance = field(p)
-                            // Never move further than a cell: near creases the field is not a true distance.
-                            let step = min(max(distance, -voxel), voxel)
-                            p -= SDF.normal(of: field, at: p) * step * 0.9
-                        }
-                        movedOut[index] = p
-                        normalOut[index] = SDF.normal(of: field, at: p)
-                    }
+        DispatchQueue.concurrentPerform(iterations: (positions.count + chunk - 1) / chunk) { block in
+            for index in block * chunk..<min((block + 1) * chunk, positions.count) {
+                var p = positions[index]
+                for _ in 0..<2 {
+                    let distance = field(p)
+                    // Never move further than a cell: near creases the field is not a true distance.
+                    let step = min(max(distance, -voxel), voxel)
+                    p -= SDF.normal(of: field, at: p) * step * 0.9
                 }
+                moved[index] = p
+                normals[index] = SDF.normal(of: field, at: p)
             }
         }
-        return (moved, normals)
+        return (Array(moved), Array(normals))
     }
 }
 
 extension MeshData {
     /// Removes vertices that no triangle uses.
     mutating func dropUnusedVertices() {
-        var remap = [Int32](repeating: -1, count: positions.count)
-        var newPositions: [Vec3] = [], newNormals: [Vec3] = [], newUVs: [Vec2] = []
+        let remap = Slab<Int32>(count: positions.count)
+        remap.fill(-1, in: 0..<positions.count)
+        var newPositions: [Vec3] = [], newNormals: [Vec3] = []
         for (index, vertex) in indices.enumerated() {
             let old = Int(vertex)
             if remap[old] < 0 {
                 remap[old] = Int32(newPositions.count)
                 newPositions.append(positions[old])
                 newNormals.append(normals[old])
-                if !uvs.isEmpty { newUVs.append(uvs[old]) }
             }
             indices[index] = UInt32(remap[old])
         }
         positions = newPositions
         normals = newNormals
-        uvs = newUVs
     }
 }

@@ -29,8 +29,12 @@ struct MouseStage: View {
             let size = proxy.size
             ZStack(alignment: .topLeading) {
                 if let image = host.image {
+                    // A draft has fewer pixels than the stage: it is stretched to the same size.
                     Image(decorative: image, scale: displayScale)
-                        .frame(width: CGFloat(image.width) / displayScale, height: CGFloat(image.height) / displayScale)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: Self.pixels(size.width, displayScale) / displayScale,
+                               height: Self.pixels(size.height, displayScale) / displayScale)
                         .position(x: size.width / 2, y: size.height / 2)
                         .allowsHitTesting(false)
                     ForEach(mouse.controls, id: \.self) { control in
@@ -67,19 +71,25 @@ struct MouseStage: View {
         var dark: Bool
         var contrast: ColorSchemeContrast
         var epoch: Int
+        var isTurning: Bool
     }
 
     private func renderKey(_ size: CGSize) -> RenderKey {
         RenderKey(size: size, scale: displayScale, camera: camera, lit: isPaused ? [] : litControls, selected: selectedControl,
-                  dark: colorScheme == .dark, contrast: contrast, epoch: host.epoch)
+                  dark: colorScheme == .dark, contrast: contrast, epoch: host.epoch, isTurning: isTurning)
     }
 
+    private var isTurning: Bool { dragOrigin != nil || reset != nil }
+
+    private static func pixels(_ points: CGFloat, _ scale: CGFloat) -> CGFloat { CGFloat(max(Int((points * scale).rounded()), 1)) }
+
     private func request(_ size: CGSize) -> RenderRequest {
-        RenderRequest(camera: camera, width: max(Int((size.width * displayScale).rounded()), 1),
-                      height: max(Int((size.height * displayScale).rounded()), 1),
+        RenderRequest(camera: camera, width: Int(Self.pixels(size.width, displayScale)),
+                      height: Int(Self.pixels(size.height, displayScale)),
                       lit: isPaused ? [] : litControls, selected: selectedControl,
                       appearance: colorScheme == .dark ? .dark : .light,
-                      accent: Self.accent(dark: colorScheme == .dark, highContrast: contrast == .increased))
+                      accent: Self.accent(dark: colorScheme == .dark, highContrast: contrast == .increased),
+                      isDraft: isTurning)
     }
 
     /// The accent of the interface, resolved for the appearance the model is drawn in.
@@ -101,6 +111,7 @@ struct MouseStage: View {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
                 reset?.cancel()
+                reset = nil
                 let origin = dragOrigin ?? camera
                 dragOrigin = origin
                 var turned = origin
@@ -128,6 +139,7 @@ struct MouseStage: View {
                 camera = from.turning(to: home, progress: eased)
             }
             camera = home
+            reset = nil
         }
     }
 

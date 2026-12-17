@@ -103,7 +103,8 @@ struct ErgoShape: Sendable {
         let lowest = region.lowest
         return { p in
             let b = body(p)
-            let outer = SDF.smoothMax(b - lift, regionField(Vec2(p.x, p.z)), 0.3)
+            // A soft crease along the edge of the plate: a sharp one would make the mesher zigzag along it.
+            let outer = SDF.smoothMax(b - lift, regionField(Vec2(p.x, p.z)), 1.3)
             return max(SDF.smoothMax(outer, lowest - p.y, 0.3), -(b + thickness))
         }
     }
@@ -132,6 +133,9 @@ struct Region: Sendable {
             .map { center + Vec2($0.x * c - $0.y * s, $0.x * s + $0.y * c) }
         self.init(polygon: corners, rounding: rounding, lowest: lowest)
     }
+
+    /// The box of the region, grown by a margin on every side.
+    func padded(by margin: Float) -> (lower: Vec2, upper: Vec2) { (lower - margin, upper + margin) }
 
     /// Replaces every corner with an arc.
     static func rounded(_ corners: [Vec2], radius: Float) -> [Vec2] {
