@@ -79,7 +79,7 @@ struct ErgoShape: Sendable {
             let slope = simd_length(Vec3(body(p + Vec3(e, 0, 0)) - here, body(p + Vec3(0, e, 0)) - here, body(p + Vec3(0, 0, e)) - here)) / e
             let b = here / min(max(slope, 0.4), 2.5)
             // A soft crease along the edge of the plate: a sharp one would make the mesher zigzag along it.
-            let outer = SDF.smoothMax(b - lift, regionField(Vec2(p.x, p.z)), 1.3)
+            let outer = SDF.smoothMax(b - lift, regionField(Vec2(p.x, p.z)), 0.8)
             return max(SDF.smoothMax(outer, lowest - p.y, 1.0), -(b + thickness))
         }
     }

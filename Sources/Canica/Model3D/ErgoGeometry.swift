@@ -27,8 +27,8 @@ enum ErgoGeometry {
         let body = shape.body()
         let jobs: [(ErgoPart, @Sendable () -> MeshData)] = [
             (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel, normalStep: 0.5, isCancelled: isCancelled) }),
-            (.forwardKey, { shell(shape, body, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
-            (.backKey, { shell(shape, body, ErgoLayout.backKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.forwardKey, { shell(shape, body, ErgoLayout.forwardKey, lift: 1.1, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.backKey, { shell(shape, body, ErgoLayout.backKey, lift: 1.1, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
             (.precisionKey, { shell(shape, body, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
             (.easySwitchKey, { shell(shape, body, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
             (.tiltLeftMark, { shell(shape, body, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
@@ -84,8 +84,8 @@ enum ErgoGeometry {
 
 /// Where things are on the mouse, in millimetres.
 enum ErgoLayout {
-    static let forwardKey = Region(center: Vec2(-28, 15), size: Vec2(5, 12), angle: 0, rounding: 1.2)
-    static let backKey = Region(center: Vec2(-28, 32), size: Vec2(5, 12), angle: 0, rounding: 1.2)
+    static let forwardKey = Region(center: Vec2(-28, 16.2), size: Vec2(5, 10.4), angle: 0, rounding: 2.4)
+    static let backKey = Region(center: Vec2(-28, 31.4), size: Vec2(5, 10.4), angle: 0, rounding: 2.4)
     static let precisionKey = Region(center: Vec2(-33, 71), size: Vec2(4, 15), angle: -0.3, rounding: 1.5)
     static let easySwitchKey = Region(center: Vec2(0, 45), size: Vec2(5, 8), rounding: 2.2)
     static let tiltLeftMark = Region(polygon: [Vec2(-10.4, 25), Vec2(-6.4, 22.8), Vec2(-6.4, 27.2)], rounding: 0.3)
