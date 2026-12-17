@@ -7,7 +7,7 @@ import Testing
 
 /// These draw with RealityKit and Metal. Where there is no GPU (some virtual machines), they are
 /// skipped, never passed silently.
-@Suite(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "needs a Metal device")) @MainActor struct MouseRendererTests {
+@Suite(.serialized, .enabled(if: MTLCreateSystemDefaultDevice() != nil, "needs a Metal device")) @MainActor struct MouseRendererTests {
     private static let accent = CGColor(srgbRed: 0.04, green: 0.56, blue: 0.42, alpha: 1)
 
     private func renderer() async throws -> MouseRenderer {
@@ -80,5 +80,47 @@ import Testing
         #expect(image.alphaInfo == .premultipliedFirst)
         let data = try #require(image.dataProvider?.data) as Data
         #expect(data[3] == 0, "the corner has no alpha")
+    }
+
+    // MARK: The host
+
+    private func waitForPicture(_ host: MouseModelHost, differentFrom old: CGImage?) async -> CGImage? {
+        for _ in 0..<12000 {
+            if let image = host.image, old == nil || image.dataProvider?.data != old?.dataProvider?.data { return image }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return nil
+    }
+
+    @Test func theHostDrawsTheRealModelLightsAControlAndForgetsEverythingOnRelease() async throws {
+        let host = MouseModelHost.shared
+        host.wake()
+        let rest = request(.start, size: CGSize(width: 300, height: 260))
+        host.request(rest)
+        let unlit = try #require(await waitForPicture(host, differentFrom: nil), "unavailable: \(host.isUnavailable), active: \(host.isActive)")
+        #expect(unlit.width == 300 && unlit.height == 260)
+
+        var lit = rest
+        lit.lit = [.back]
+        host.request(lit)
+        let glowing = try #require(await waitForPicture(host, differentFrom: unlit))
+        #expect(glowing.dataProvider?.data != unlit.dataProvider?.data)
+
+        host.release()
+        #expect(host.image == nil && !host.isActive)
+        host.request(rest)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(host.image == nil, "a closed window asks for nothing")
+    }
+
+    @Test func aPictureFromBeforeTheWindowClosedNeverShowsAfterItOpensAgain() async throws {
+        let host = MouseModelHost.shared
+        host.wake()
+        host.request(request(.start, size: CGSize(width: 200, height: 180), lit: [.wheelClick]))
+        host.release()
+        host.wake()
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(host.image == nil, "nothing was asked for after reopening, so nothing may appear")
+        host.release()
     }
 }

@@ -19,7 +19,8 @@ import Observation
     @ObservationIgnored private var building: Task<MouseRenderer?, Never>?
     @ObservationIgnored private var renderer: MouseRenderer?
     @ObservationIgnored private var pending: RenderRequest?
-    @ObservationIgnored private var isRendering = false
+    /// The epoch of the loop that is drawing, so that a loop left over from a closed window cannot publish.
+    @ObservationIgnored private var drainEpoch: Int?
 
     /// Called when the window opens: starts generating the geometry in the background.
     func wake() {
@@ -45,18 +46,19 @@ import Observation
     func request(_ request: RenderRequest) {
         guard isActive, !isUnavailable else { return }
         pending = request
-        guard !isRendering else { return }
-        isRendering = true
-        Task { await drain() }
+        guard drainEpoch != epoch else { return }
+        drainEpoch = epoch
+        let current = epoch
+        Task { await drain(epoch: current) }
     }
 
-    private func drain() async {
-        defer { isRendering = false }
-        while let next = pending {
+    private func drain(epoch current: Int) async {
+        defer { if drainEpoch == current { drainEpoch = nil } }
+        while current == epoch, isActive, let next = pending {
             pending = nil
-            guard let renderer = await currentRenderer(appearance: next.appearance, accent: next.accent) else { return }
-            guard isActive else { return }
-            if let picture = await renderer.render(next), isActive { image = picture }
+            guard let renderer = await currentRenderer(appearance: next.appearance, accent: next.accent),
+                  current == epoch, isActive else { return }
+            if let picture = await renderer.render(next), current == epoch, isActive { image = picture }
         }
     }
 
@@ -78,7 +80,11 @@ import Observation
         let made = await building?.value
         building = nil
         guard isActive else { return nil }
-        if let made { renderer = made } else { isUnavailable = true }
-        return made
+        if let made {
+            if renderer == nil { renderer = made }
+        } else {
+            isUnavailable = true
+        }
+        return renderer
     }
 }

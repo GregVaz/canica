@@ -39,7 +39,7 @@ struct MouseStage: View {
                             let visibility = Self.visibility(of: anchor, camera: camera)
                             ControlDot(control: control, isLit: litControls.contains(control),
                                        isSelected: selectedControl == control, reduceMotion: reduceMotion,
-                                       visibility: visibility, onSelect: { onSelect(control) })
+                                       visibility: visibility)
                                 .position(position)
                         }
                     }
@@ -161,29 +161,25 @@ extension SIMD3<Float> {
     var doubles: SIMD3<Double> { SIMD3<Double>(Double(x), Double(y), Double(z)) }
 }
 
+/// Only a drawing: clicks on the model go through the stage, which picks the nearest control, so
+/// that a drag that starts on a dot turns the model like any other drag.
 private struct ControlDot: View {
     let control: Control
     let isLit: Bool
     let isSelected: Bool
     let reduceMotion: Bool
     let visibility: Double
-    let onSelect: () -> Void
 
     var body: some View {
-        Button(action: onSelect) {
-            ZStack {
-                Circle()
-                    .fill(isLit ? Color.marble : Color(nsColor: .windowBackgroundColor))
-                    .overlay(Circle().stroke(isLit || isSelected ? Color.marble : Color.secondary, lineWidth: 1.5))
-                    // A lit dot also grows: color is never the only signal.
-                    .frame(width: isLit ? 12 : 7, height: isLit ? 12 : 7)
-            }
+        Circle()
+            .fill(isLit ? Color.marble : Color(nsColor: .windowBackgroundColor))
+            .overlay(Circle().stroke(isLit || isSelected ? Color.marble : Color.secondary, lineWidth: 1.5))
+            // A lit dot also grows: color is never the only signal.
+            .frame(width: isLit ? 12 : 7, height: isLit ? 12 : 7)
             .frame(width: 24, height: 24)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .opacity(visibility)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isLit)
-        .anchorPreference(key: ControlAnchors.self, value: .center) { [control: .init(dot: $0, visibility: visibility)] }
+            .opacity(visibility)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isLit)
+            .allowsHitTesting(false)
+            .anchorPreference(key: ControlAnchors.self, value: .center) { [control: .init(dot: $0, visibility: visibility)] }
     }
 }
