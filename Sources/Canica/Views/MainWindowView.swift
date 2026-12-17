@@ -2,6 +2,7 @@ import CanicaCore
 import SwiftUI
 
 struct MainWindowView: View {
+    @Environment(\.colorScheme) private var scheme
     let model: AppModel
     let openAccessibilitySettings: () -> Void
 
@@ -31,7 +32,7 @@ struct MainWindowView: View {
                     // Only drawings are dimmed: dimmed text cannot keep 4.5:1 (the secondary text is 3.95:1 undimmed in light).
                     .opacity(model.isPaused ? 0.6 : 1)
                 // Ordered like their dots on the model (the right tilt is the highest), so that no two lines cross.
-                column(.right, [.tiltRight, .wheelClick, .tiltLeft], at: [0.17, 0.39, 0.53])
+                column(.right, [.tiltRight, .wheelClick, .tiltLeft], at: [0.17, 0.34, 0.56])
             }
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -134,11 +135,17 @@ struct MainWindowView: View {
                     let gap: CGFloat = model.litControls.contains(control) ? 7 : 5
                     let end = CGPoint(x: dot.x - (dot.x - start.x) / length * gap, y: dot.y - (dot.y - start.y) / length * gap)
                     let isLit = model.litControls.contains(control)
-                    Path { path in
+                    let line = Path { path in
                         path.move(to: start)
                         path.addLine(to: end)
                     }
-                    .stroke(isLit ? Color.marble : Color.secondary.opacity(0.55), lineWidth: isLit ? 2 : 1)
+                    // A thin edge of the opposite tone around the core, so the line reads over the window and over the dark body.
+                    let dark = scheme == .dark
+                    ZStack {
+                        line.stroke((dark ? Color.black : Color.white).opacity(0.5), style: StrokeStyle(lineWidth: isLit ? 4 : 3, lineCap: .round))
+                        line.stroke(isLit ? Color.marble : (dark ? Color.white.opacity(0.8) : Color.black.opacity(0.6)),
+                                    style: StrokeStyle(lineWidth: isLit ? 2 : 1.1, lineCap: .round))
+                    }
                     .opacity((model.isPaused ? 0.6 : 1) * (anchors[control]?.visibility ?? 1))
                 }
             }

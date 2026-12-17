@@ -17,7 +17,7 @@ public struct OrbitCamera: Equatable, Sendable {
     public static let target = SIMD3<Double>(-2, 26, 62)
     public static let distance = 430.0
     /// The region of the target plane, in millimetres, that always fits the view.
-    public static let fitSize = CGSize(width: 150, height: 139)
+    public static let fitSize = CGSize(width: 138, height: 128)
 
     public init(yaw: Double, pitch: Double) {
         self.yaw = yaw
