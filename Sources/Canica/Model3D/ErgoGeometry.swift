@@ -10,8 +10,8 @@ enum ErgoGeometry {
         let collector = Collector()
         let jobs: [(ErgoPart, @Sendable () -> MeshData)] = [
             (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel) }),
-            (.leftPlate, { shell(shape, body, ErgoLayout.leftPlate, lift: 0.45, voxel: voxel * 0.7) }),
-            (.rightPlate, { shell(shape, body, ErgoLayout.rightPlate, lift: 0.45, voxel: voxel * 0.7) }),
+            (.leftPlate, { shell(shape, body, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7) }),
+            (.rightPlate, { shell(shape, body, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7) }),
             (.forwardKey, { shell(shape, body, ErgoLayout.forwardKey, lift: 0.9, voxel: voxel * 0.5) }),
             (.backKey, { shell(shape, body, ErgoLayout.backKey, lift: 0.9, voxel: voxel * 0.5) }),
             (.precisionKey, { shell(shape, body, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5) }),

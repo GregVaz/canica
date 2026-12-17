@@ -6,29 +6,30 @@ import RealityKit
 @MainActor final class ErgoScene {
     let root = Entity()
     private var entities: [ErgoPart: ModelEntity] = [:]
-    private var applied: (lit: Set<Control>, appearance: ModelAppearance, accent: CGColor)?
+    private var applied: (states: [ErgoPart: PartState], appearance: ModelAppearance, accent: CGColor)?
 
     init(meshes: [ErgoPart: MeshData], materials: ErgoMaterials) throws {
         for (part, data) in meshes where !data.isEmpty {
-            let entity = ModelEntity(mesh: try Self.resource(from: data), materials: [materials.material(for: part, lit: false)])
+            let entity = ModelEntity(mesh: try Self.resource(from: data), materials: [materials.material(for: part)])
             entity.name = String(describing: part)
             root.addChild(entity)
             entities[part] = entity
         }
     }
 
-    /// Updates the materials that changed since the last call.
-    func apply(lit: Set<Control>, materials: ErgoMaterials) {
-        let litParts = Set(lit.flatMap(\.litParts))
+    /// Updates only the materials that changed since the last call.
+    func apply(lit: Set<Control>, selected: Control?, materials: ErgoMaterials) {
+        var states: [ErgoPart: PartState] = [:]
+        if let selected { for part in selected.litParts { states[part] = .selected } }
+        for control in lit { for part in control.litParts { states[part] = .lit } }
         let appearanceChanged = applied.map { $0.appearance != materials.appearance || $0.accent != materials.accent } ?? true
-        let previous = Set((applied?.lit ?? []).flatMap(\.litParts))
         for (part, entity) in entities {
-            let isLit = litParts.contains(part)
-            if appearanceChanged || isLit != previous.contains(part) {
-                entity.model?.materials = [materials.material(for: part, lit: isLit)]
+            let state = states[part] ?? .rest
+            if appearanceChanged || state != (applied?.states[part] ?? .rest) {
+                entity.model?.materials = [materials.material(for: part, state: state)]
             }
         }
-        applied = (lit, materials.appearance, materials.accent)
+        applied = (states, materials.appearance, materials.accent)
     }
 
     private static func resource(from data: MeshData) throws -> MeshResource {

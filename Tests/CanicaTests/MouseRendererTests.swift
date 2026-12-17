@@ -22,7 +22,7 @@ import Testing
 
     private func request(_ camera: OrbitCamera, size: CGSize = CGSize(width: 400, height: 350), markers: [Vec3] = [],
                          lit: Set<Control> = []) -> RenderRequest {
-        RenderRequest(camera: camera, width: Int(size.width), height: Int(size.height), lit: lit, appearance: .light,
+        RenderRequest(camera: camera, width: Int(size.width), height: Int(size.height), lit: lit, selected: nil, appearance: .light,
                       accent: Self.accent, markers: markers)
     }
 

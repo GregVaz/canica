@@ -17,7 +17,7 @@ import Testing
         let right = camera.basis.right
         let moved = camera.project(OrbitCamera.target + right * 10, in: size)
         let pixels = OrbitCamera.pixelsPerMillimetre(in: size)
-        #expect(abs(pixels - min(400.0 / 150, 350.0 / 128)) < 1e-9)
+        #expect(abs(pixels - min(400.0 / Double(OrbitCamera.fitSize.width), 350.0 / Double(OrbitCamera.fitSize.height))) < 1e-9)
         #expect(abs((moved.x - 200) - 10 * pixels) < 1e-6)
         #expect(abs(moved.y - 175) < 1e-6)
     }
@@ -64,6 +64,16 @@ import Testing
         #expect(camera.facing(normal: SIMD3(0, 0, 1), at: point) > 0)
         #expect(camera.facing(normal: SIMD3(0, 0, -1), at: point) < 0)
         #expect(abs(camera.facing(normal: SIMD3(0, 1, 0), at: point) - sin(0.5)) < 1e-9)
+    }
+
+    @Test func turningToTheStartTakesTheShortWayRound() {
+        let far = OrbitCamera(yaw: OrbitCamera.start.yaw + 2 * .pi - 0.2, pitch: 1.2)
+        let halfway = far.turning(to: .start, progress: 0.5)
+        #expect(abs(halfway.yaw - (far.yaw + 0.1)) < 1e-9)
+        #expect(abs(halfway.pitch - (1.2 + OrbitCamera.start.pitch) / 2) < 1e-9)
+        #expect(far.turning(to: .start, progress: 0).yaw == far.yaw)
+        let end = far.turning(to: .start, progress: 1)
+        #expect(abs(end.yaw - (far.yaw + 0.2)) < 1e-9 && end.pitch == OrbitCamera.start.pitch)
     }
 
     @Test func theFieldOfViewMatchesTheScale() {

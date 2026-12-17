@@ -66,7 +66,7 @@ struct ErgoShape: Sendable {
         // A round pocket a little wider than the ball, with a narrower opening, so a lip covers its equator.
         let pocket = SDF.sphere(center: Self.ballCenter, radius: Self.ballRadius + 1.2)
         let opening = SDF.capsule(from: Self.ballCenter, to: Self.ballCenter - Vec3(40, 0, 0), radius: 13.2)
-        let socket = SDF.union(pocket, opening)
+        let dish = SDF.sphere(center: Self.ballCenter + Vec3(-23.5, 0, 0), radius: 31)
         let slot = SDF.box(center: Vec3(0, 52, Self.wheelCenter.z), half: Vec3(4.4, 20, 11.8), rounding: 1.5)
         let solid: Field = { p in
             let outside = shape.outlineGrid.value(at: Vec2(p.x, p.z))
@@ -76,9 +76,9 @@ struct ErgoShape: Sendable {
             let front = ((26 - p.y) * 0.5 - p.z) * 0.85
             let sides = SDF.smoothMax(outside, top, 5)
             let bottom = SDF.smoothMax(-p.y, front, 3)
-            return SDF.smoothMax(sides, bottom, 2.5)
+            return SDF.smoothMax(sides, bottom, 6)
         }
-        return SDF.smoothSubtract(SDF.smoothSubtract(solid, socket, k: 1.5), slot, k: 0.6)
+        return SDF.smoothSubtract(SDF.smoothSubtract(solid, SDF.smoothUnion(SDF.union(pocket, opening), dish, k: 6), k: 1.5), slot, k: 0.6)
     }
 
     /// The point of the body surface straight above or below (x, z), and the normal there.

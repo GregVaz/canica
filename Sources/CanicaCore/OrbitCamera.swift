@@ -17,7 +17,7 @@ public struct OrbitCamera: Equatable, Sendable {
     public static let target = SIMD3<Double>(-2, 26, 62)
     public static let distance = 430.0
     /// The region of the target plane, in millimetres, that always fits the view.
-    public static let fitSize = CGSize(width: 165, height: 145)
+    public static let fitSize = CGSize(width: 142, height: 139)
 
     public init(yaw: Double, pitch: Double) {
         self.yaw = yaw
@@ -25,12 +25,20 @@ public struct OrbitCamera: Equatable, Sendable {
     }
 
     /// The user's own view of the mouse on the desk: from behind and above, a little to the left.
-    public static let start = OrbitCamera(yaw: 0.45, pitch: 0.75)
+    public static let start = OrbitCamera(yaw: 0.4, pitch: 1.1)
 
     /// Dragging right turns the model as if it were pushed by a finger; dragging down shows more of its top.
     public mutating func drag(dx: Double, dy: Double) {
         yaw += dx * Self.radiansPerPoint
         pitch = min(max(pitch + dy * Self.radiansPerPoint, Self.pitchLimits.lowerBound), Self.pitchLimits.upperBound)
+    }
+
+    /// A camera part of the way to another one, turning the short way round. Progress runs from 0 to 1.
+    public func turning(to other: OrbitCamera, progress: Double) -> OrbitCamera {
+        var distance = (other.yaw - yaw).truncatingRemainder(dividingBy: 2 * .pi)
+        if distance > .pi { distance -= 2 * .pi }
+        if distance < -.pi { distance += 2 * .pi }
+        return OrbitCamera(yaw: yaw + distance * progress, pitch: pitch + (other.pitch - pitch) * progress)
     }
 
     // MARK: Projection

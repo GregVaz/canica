@@ -10,6 +10,7 @@ struct RenderRequest: Equatable {
     var width: Int
     var height: Int
     var lit: Set<Control>
+    var selected: Control?
     var appearance: ModelAppearance
     var accent: CGColor
     /// Extra entities, for tests: a marker at a point of the model.
@@ -45,11 +46,11 @@ struct RenderRequest: Equatable {
         renderer.lighting.resource = try await EnvironmentResource(equirectangular: ModelLighting.environmentImage())
 
         let key = DirectionalLight()
-        key.light.intensity = 2500
+        key.light.intensity = 4000
         key.look(at: .zero, from: [0.3, 0.6, 0.5], relativeTo: nil)
         renderer.entities.append(key)
         let rim = DirectionalLight()
-        rim.light.intensity = 1200
+        rim.light.intensity = 1800
         rim.look(at: .zero, from: [-0.5, 0.2, -0.4], relativeTo: nil)
         renderer.entities.append(rim)
     }
@@ -61,7 +62,7 @@ struct RenderRequest: Equatable {
     /// Draws the request and returns the picture, or nil if it could not be drawn.
     func render(_ request: RenderRequest) async -> CGImage? {
         let materials = ErgoMaterials(appearance: request.appearance, accent: request.accent)
-        scene.apply(lit: request.lit, materials: materials)
+        scene.apply(lit: request.lit, selected: request.selected, materials: materials)
         updateMarkers(request.markers)
         place(camera: request)
         guard let texture = texture(width: request.width, height: request.height) else { return nil }
