@@ -197,3 +197,15 @@ import Testing
         #expect(asked.withLock { $0 } < 40, "and stops soon after the answer changes")
     }
 }
+
+@Suite struct WheelTests {
+    @Test func theRibsTurnTheNormalSmoothlyFromOneColumnToTheNext() {
+        let rubber = Wheel.rubber(side: 1)
+        let columns = Wheel.columns
+        var worst: Float = 0
+        for column in 0..<columns {
+            worst = max(worst, acos(min(simd_dot(rubber.normals[column], rubber.normals[column + 1]), 1)))
+        }
+        #expect(worst < 0.6, "the normal turns \(worst) rad between two neighbours")
+    }
+}

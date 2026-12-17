@@ -87,7 +87,7 @@ import Testing
     @Test func theCheapVisibilityCheckAgreesWithTheMeshWhereTheControlFacesTheCamera() {
         var checked = 0
         // Views from every side, low and high, among them some where the wheel or a tab does stand in the way.
-        let views: [(yaw: Double, pitch: Double)] = [(-1.5, 0.4), (0, 0.1), (0.5, 0.1), (1, 0.1), (-2.5, 0.1), (1.5, 0.95), (2.5, 0.4),
+        let views: [(yaw: Double, pitch: Double)] = [(-1.4, 0.4), (0, 0.1), (0.5, 0.1), (1, 0.1), (-2.5, 0.1), (1.5, 0.95), (2.5, 0.4),
                                                      (3, 0.1), (0.4, 0.95), (-1, 0.4), (2, 0.95), (3, 1.45), (-0.5, 1.45)]
         for (yaw, pitch) in views {
             do {

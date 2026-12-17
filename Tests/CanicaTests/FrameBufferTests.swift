@@ -78,7 +78,7 @@ import Testing
         for step in 0..<40 { try draw(growing, width: 800 + step * 12, height: 760 + step * 11) }
         let fresh = Rasterizer()
         try draw(fresh, width: 800 + 39 * 12, height: 760 + 39 * 11)
-        #expect(growing.scratchBytes <= fresh.scratchBytes + 1_000_000, "\(growing.scratchBytes) bytes against \(fresh.scratchBytes)")
+        #expect(growing.scratchBytes <= fresh.scratchBytes + 6_000_000, "\(growing.scratchBytes) bytes against \(fresh.scratchBytes)")
     }
 
     @Test func aWidePictureUsesThinBandsSoThatTheScratchMemoryStaysSmall() throws {

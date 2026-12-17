@@ -134,15 +134,18 @@ enum Sphere {
 enum Wheel {
     static let halfWidth: Float = 3.5
     static let ribs = 44
+    static let columns = ribs * 8
     static let rimWidth: Float = 0.9
 
     static func rubber(side: Float) -> MeshData {
         let inner: Float = 0.05, outer = halfWidth - rimWidth
-        return lathe(xRange: (inner, outer), side: side, columns: ribs * 5, segments: 6) { x, angle in
+        return lathe(xRange: (inner, outer), side: side, columns: columns, segments: 6) { x, angle in
             // Crowned across the width, with grooves between the ribs.
             let t = (x - inner) / (outer - inner)
             let crown = 0.35 * (1 - pow(2 * abs(t - 0.5), 2))
-            let groove = pow(abs(cos(angle * Float(ribs) / 2)), 0.6)
+            // A rounded groove: a power below one has a cusp at the bottom, a jagged tooth in the outline.
+            let wave = 0.5 + 0.5 * cos(angle * Float(ribs))
+            let groove = wave * wave * (3 - 2 * wave)
             return ErgoShape.wheelRadius + crown - 0.55 * (1 - groove)
         }
     }
