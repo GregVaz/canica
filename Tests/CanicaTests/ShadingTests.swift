@@ -43,6 +43,36 @@ import Testing
         #expect(shares.allSatisfy { abs($0 - mean) < 0.25 * mean }, "shares \(shares) are not even")
     }
 
+    @Test func theSpecklesAreFineAndVaryInBrightness() {
+        var generator = SystemRandomNumberGenerator()
+        var strengths: [Float] = [], onTheSurface = 0
+        for _ in 0..<60_000 {
+            let y = Float.random(in: -1...1, using: &generator), angle = Float.random(in: 0..<2 * .pi, using: &generator)
+            let ring = (1 - y * y).squareRoot()
+            let amount = Shading.speckle(at: Vec3(ring * cos(angle), y, ring * sin(angle)) * ErgoShape.ballRadius, footprint: 0.02)
+            onTheSurface += 1
+            if amount > 0.05 { strengths.append(amount) }
+        }
+        let share = Double(strengths.count) / Double(onTheSurface)
+        #expect(share > 0.005 && share < 0.12, "share \(share)")
+        // Cut through a fleck, the surface shows a disc well under half a millimetre wide: its darkest and brightest differ.
+        #expect((strengths.max() ?? 0) - (strengths.sorted()[strengths.count / 4]) > 0.35, "brightness barely varies")
+    }
+
+    @Test func theWindowOnTheBallIsBigAndSoft() {
+        let light = lighting()
+        // Straight at the middle of the window, and 0.55 rad off in azimuth (the old edge was at 0.36).
+        func brightness(_ u: Float) -> Float {
+            let v: Float = 0.62
+            let direction = light.cameraRight * (sin(u) * cos(v)) + light.cameraUp * sin(v) + light.cameraBack * (cos(u) * cos(v))
+            return Shading.studio(towards: simd_normalize(direction), roughness: 0.1, light).x
+        }
+        #expect(brightness(-0.62 + 0.45) > brightness(-0.62 + 0.9) + 0.5, "the window is bright out to 0.45 rad off its middle")
+        let edge = (0..<40).map { brightness(-0.62 + 0.4 + Float($0) * 0.02) }
+        let steepest = zip(edge, edge.dropFirst()).map { abs($0 - $1) }.max() ?? 0
+        #expect(steepest < 0.45, "the edge falls by \(steepest) in 0.02 rad")
+    }
+
     @Test func aSpeckleSmallerThanAPixelFadesInsteadOfFlickering() {
         var generator = SystemRandomNumberGenerator()
         var sharp = 0.0, spread = 0.0

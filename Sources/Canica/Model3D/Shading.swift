@@ -171,11 +171,11 @@ enum Shading {
         let ceiling = smoothStep(-0.2, 0.9, direction.y)
         var light = simd_mix(SIMD3<Float>(0.07, 0.07, 0.075), SIMD3<Float>(0.40, 0.42, 0.46), SIMD3(repeating: ceiling))
         // The large window: up and to the left of the viewer, with four panes.
-        let blur = 0.05 + roughness * 0.6
+        let blur = 0.14 + roughness * 0.7
         let u = atan2(x, z), v = atan2(y, (x * x + z * z).squareRoot())
-        let window = box(u, v, centre: Vec2(-0.62, 0.62), half: Vec2(0.36, 0.26), blur: blur)
+        let window = box(u, v, centre: Vec2(-0.62, 0.62), half: Vec2(0.5, 0.38), blur: blur)
         let bars = 1 - 0.55 * max(line(u, centre: -0.62, width: 0.025, blur: blur), line(v, centre: 0.62, width: 0.025, blur: blur))
-        light += SIMD3<Float>(1.0, 0.97, 0.92) * (window * bars * 3.4)
+        light += SIMD3<Float>(1.0, 0.97, 0.92) * (window * bars * 3.0)
         let second = box(u, v, centre: Vec2(0.85, 0.25), half: Vec2(0.14, 0.4), blur: blur)
         light += SIMD3<Float>(0.85, 0.92, 1.0) * (second * 1.6)
         return light
@@ -195,7 +195,7 @@ enum Shading {
     /// Fine lighter flecks scattered evenly through space and cut by the surface, so that none gather at a pole.
     /// A fleck smaller than a pixel is spread over it and loses strength, so that it does not flicker.
     static func speckle(at point: Vec3, footprint: Float) -> Float {
-        let cell: Float = 0.55
+        let cell: Float = 0.38
         let scaled = point / cell
         let base = scaled.rounded(.down)
         var amount: Float = 0
@@ -204,14 +204,14 @@ enum Shading {
                 for dx in -1...1 {
                     let corner = base + Vec3(Float(dx), Float(dy), Float(dz))
                     let h = hash(corner)
-                    if h & 0xFF > 120 { continue }
+                    if h & 0xFF > 150 { continue }
                     let jitter = Vec3(Float((h >> 8) & 0xFF), Float((h >> 16) & 0xFF), Float((h >> 24) & 0xFF)) / 255 * 0.7 + 0.15
-                    let radius = (0.17 + 0.16 * Float((h >> 4) & 0xF) / 15) * cell
+                    let radius = (0.12 + 0.18 * Float((h >> 4) & 0xF) / 15) * cell
                     let spread = max(radius, footprint * 0.7)
                     let distance = simd_length((scaled - corner - jitter) * cell)
                     // A flat cut through a speckle gets less of it as the speckle grows: in proportion to its volume.
                     let strength = (radius * radius * radius) / (spread * spread * spread)
-                    amount = max(amount, (1 - smoothStep(spread * 0.4, spread, distance)) * min(strength, 1) * (0.6 + 0.4 * Float(h >> 28) / 15))
+                    amount = max(amount, (1 - smoothStep(spread * 0.4, spread, distance)) * min(strength, 1) * (0.25 + 0.75 * Float(h >> 28) / 15))
                 }
             }
         }
