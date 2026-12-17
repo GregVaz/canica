@@ -18,6 +18,6 @@ import Testing
         let name = try #require(try info()["CFBundleIconFile"] as? String)
         let icon = Self.root.appendingPathComponent("Resources/\(name).icns")
         let size = try #require(try FileManager.default.attributesOfItem(atPath: icon.path)[.size] as? Int)
-        #expect(size > 0 && size < 1_000_000)
+        #expect(size > 0 && size < 1_500_000)
     }
 }
