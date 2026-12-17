@@ -15,70 +15,70 @@ enum ErgoPart: Hashable, CaseIterable, Sendable {
 struct ErgoShape: Sendable {
     static let ballCenter = Vec3(-37.5, 31, 54)
     static let ballRadius: Float = 17
-    static let wheelCenter = Vec3(0, 34.5, 25)
+    static let wheelCenter = Vec3(0, 38.5, 25)
     static let wheelRadius: Float = 12
 
-    private let outlineGrid: Grid2D
-    private let heights: Profile
-    private let leftEdge: Profile, rightEdge: Profile
+    private let loft = Loft()
+    /// Distance, in the top view, to the nearest click plate.
+    private let plateDistance: Grid2D
 
     init() {
-        let outline = Outline(through: [
-            (0, 0), (22, 11), (37, 27), (47, 53), (45, 72), (37, 94), (22, 115), (2, 132), (-13, 132),
-            (-33, 123), (-38, 110), (-39, 97), (-42, 85), (-41, 70), (-39, 42), (-35, 25), (-30, 11), (-25, 4),
-        ].map { Vec2($0.0, $0.1) })
-        outlineGrid = Grid2D(minimum: Vec2(-75, -25), maximum: Vec2(75, 160), step: 0.5) { outline.distance($0) }
-        heights = Profile(through: [(-30, 14), (0, 26), (20, 40), (40, 50), (65, 54), (90, 47), (110, 36), (125, 24), (132, 14), (160, 6)])
-        let edges = outline.extents(zRange: -25...160, step: 0.5)
-        leftEdge = edges.left.smoothed(sigma: 4)
-        rightEdge = edges.right.smoothed(sigma: 4)
+        // Only what lies within a couple of millimetres of a plate matters, so the polygons are walked only there.
+        let plates = [ErgoLayout.leftPlate, ErgoLayout.rightPlate].map { ($0.field, $0.padded(by: 3)) }
+        plateDistance = Grid2D(minimum: Vec2(-45, -20), maximum: Vec2(45, 70), step: 0.25) { p in
+            var nearest: Float = 10
+            for (field, box) in plates where p.x >= box.lower.x && p.x <= box.upper.x && p.y >= box.lower.y && p.y <= box.upper.y {
+                nearest = min(nearest, field(p))
+            }
+            return nearest
+        }
     }
 
     // MARK: Body
 
-    /// Height of the top surface at (x, z) and its slope, as a dome that falls to a low skirt at the
-    /// outline, steeper on the left, where the thumb rests, than on the right.
-    func top(x: Float, z: Float) -> (height: Float, slope: Float) {
-        let h = heights.value(at: z)
-        let hz = (heights.value(at: z + 1) - heights.value(at: z - 1)) / 2
-        let ridge: Float = -6
-        let skirt: Float, power: Float, exponent: Float, reach: Float, u: Float
-        if x >= ridge {
-            reach = max(rightEdge.value(at: z) - ridge, 8)
-            u = min((x - ridge) / reach, 0.995)
-            (skirt, power, exponent) = (6, 2.3, 0.5)
-        } else {
-            reach = max(ridge - leftEdge.value(at: z), 8)
-            u = min((ridge - x) / reach, 0.97)
-            (skirt, power, exponent) = (10, 4.5, 0.3)
-        }
-        let base = max(1 - pow(u, power), 1e-4)
-        let shape = pow(base, exponent)
-        let dShape = -exponent * pow(base, exponent - 1) * power * pow(u, power - 1) / reach
-        let gz = hz * shape
-        let slope = (dShape * (h - skirt) * dShape * (h - skirt) + gz * gz).squareRoot()
-        return (skirt + (h - skirt) * shape, min(slope, 8))
-    }
-
-    /// The solid body, with the ball socket and the wheel slot cut out.
-    func body() -> Field {
-        let shape = self
+    /// The solid body, with the ball socket and the wheel slot cut out. With `carvingGaps`, also the dark gap around the
+    /// click plates; without, the surface the plates and the keys lie on.
+    func body(carvingGaps: Bool = true) -> Field {
+        let base = loft.field()
         // A round pocket a little wider than the ball, with a narrower opening, so a lip covers its equator.
         let pocket = SDF.sphere(center: Self.ballCenter, radius: Self.ballRadius + 1.2)
         let opening = SDF.capsule(from: Self.ballCenter, to: Self.ballCenter - Vec3(40, 0, 0), radius: 13.2)
-        let dish = SDF.sphere(center: Self.ballCenter + Vec3(-23.5, 0, 0), radius: 31)
         let slot = SDF.box(center: Vec3(0, 52, Self.wheelCenter.z), half: Vec3(4.4, 20, 11.8), rounding: 1.5)
-        let solid: Field = { p in
-            let outside = shape.outlineGrid.value(at: Vec2(p.x, p.z))
-            let surface = shape.top(x: p.x, z: p.z)
-            // Dividing by the slope makes this closer to a true distance on steep flanks.
-            let top = (p.y - surface.height) / (1 + surface.slope * surface.slope).squareRoot()
-            let front = ((26 - p.y) * 0.5 - p.z) * 0.85
-            let sides = SDF.smoothMax(outside, top, 5)
-            let bottom = SDF.smoothMax(-p.y, front, 3)
-            return SDF.smoothMax(sides, bottom, 6)
+        // A raised ring around the ball: the socket stands out of the left wall.
+        // Its outer face leans like the wall of the front silhouette: out and down, to a ledge under the ball.
+        let cylinder = Self.roundedCylinder(axisY: Self.ballCenter.y, axisZ: Self.ballCenter.z, radius: 21.5, from: -53, to: -20, rounding: 4)
+        let lean = simd_normalize(Vec2(-33, 24))
+        let ring: Field = { p in
+            let along = (p.x + 53) * lean.x + (p.y - 18) * lean.y
+            return SDF.smoothMax(cylinder(p), along, 3)
         }
-        return SDF.smoothSubtract(SDF.smoothSubtract(solid, SDF.smoothUnion(SDF.union(pocket, opening), dish, k: 6), k: 1.5), slot, k: 0.6)
+        // The thumb rests behind the ball, where the left flank is scooped out below a crest line.
+        let scoop = SDF.ellipsoid(center: Vec3(-56, 9, 98), radii: Vec3(26, 21, 25))
+        let whole = SDF.smoothSubtract(SDF.smoothUnion(base, ring, k: 7), scoop, k: 7)
+        let plates = plateDistance
+        let solid: Field
+        if carvingGaps {
+            solid = { p in
+                let d = whole(p)
+                let near = plates.value(at: Vec2(p.x, p.z))
+                guard near < 2, d > -4 else { return d }
+                // The plates sit in a shallow pocket a little wider than they are: a thin dark gap shows around them.
+                let carve = max(near - 0.9, -2.8 - d)
+                return SDF.smoothMax(d, -carve, 0.4)
+            }
+        } else {
+            solid = whole
+        }
+        return SDF.smoothSubtract(SDF.smoothSubtract(solid, SDF.union(pocket, opening), k: 1.5), slot, k: 0.6)
+    }
+
+    /// A cylinder around an axis along x, with rounded edges.
+    static func roundedCylinder(axisY: Float, axisZ: Float, radius: Float, from low: Float, to high: Float, rounding: Float) -> Field {
+        { p in
+            let radial = simd_length(Vec2(p.y - axisY, p.z - axisZ)) - radius + rounding
+            let along = max(low - p.x, p.x - high) + rounding
+            return simd_length(Vec2(max(radial, 0), max(along, 0))) + min(max(radial, along), 0) - rounding
+        }
     }
 
     /// The point of the body surface straight above or below (x, z), and the normal there.
@@ -102,10 +102,14 @@ struct ErgoShape: Sendable {
         let regionField = region.field
         let lowest = region.lowest
         return { p in
-            let b = body(p)
+            // The body field is only roughly a distance; dividing by its slope makes the lift and the thickness true millimetres.
+            let e: Float = 0.8
+            let here = body(p)
+            let slope = simd_length(Vec3(body(p + Vec3(e, 0, 0)) - here, body(p + Vec3(0, e, 0)) - here, body(p + Vec3(0, 0, e)) - here)) / e
+            let b = here / min(max(slope, 0.4), 2.5)
             // A soft crease along the edge of the plate: a sharp one would make the mesher zigzag along it.
             let outer = SDF.smoothMax(b - lift, regionField(Vec2(p.x, p.z)), 1.3)
-            return max(SDF.smoothMax(outer, lowest - p.y, 0.3), -(b + thickness))
+            return max(SDF.smoothMax(outer, lowest - p.y, 1.0), -(b + thickness))
         }
     }
 }
@@ -132,6 +136,16 @@ struct Region: Sendable {
         let corners = [Vec2(-half.x, -half.y), Vec2(half.x, -half.y), Vec2(half.x, half.y), Vec2(-half.x, half.y)]
             .map { center + Vec2($0.x * c - $0.y * s, $0.x * s + $0.y * c) }
         self.init(polygon: corners, rounding: rounding, lowest: lowest)
+    }
+
+    /// The same region, cut off at another height.
+    func lowered(to height: Float) -> Region { Region(field: field, lowest: height, lower: lower, upper: upper) }
+
+    private init(field: @escaping @Sendable (Vec2) -> Float, lowest: Float, lower: Vec2, upper: Vec2) {
+        self.field = field
+        self.lowest = lowest
+        self.lower = lower
+        self.upper = upper
     }
 
     /// The box of the region, grown by a margin on every side.

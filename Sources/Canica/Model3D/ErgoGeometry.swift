@@ -26,16 +26,18 @@ enum ErgoGeometry {
     private static func build(voxel: Float, _ deliver: (ErgoPart, MeshData) -> Void) {
         let shape = ErgoShape()
         let body = shape.body()
+        // The plates and the keys lie on the body as it is without the gap around the plates.
+        let surface = shape.body(carvingGaps: false)
         let jobs: [(ErgoPart, @Sendable () -> MeshData)] = [
             (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel) }),
-            (.leftPlate, { shell(shape, body, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7) }),
-            (.rightPlate, { shell(shape, body, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7) }),
-            (.forwardKey, { shell(shape, body, ErgoLayout.forwardKey, lift: 0.9, voxel: voxel * 0.5) }),
-            (.backKey, { shell(shape, body, ErgoLayout.backKey, lift: 0.9, voxel: voxel * 0.5) }),
-            (.precisionKey, { shell(shape, body, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5) }),
-            (.easySwitchKey, { shell(shape, body, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5) }),
-            (.tiltLeftMark, { shell(shape, body, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35) }),
-            (.tiltRightMark, { shell(shape, body, ErgoLayout.tiltRightMark, lift: 0.9, voxel: voxel * 0.35) }),
+            (.leftPlate, { shell(shape, surface, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7) }),
+            (.rightPlate, { shell(shape, surface, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7) }),
+            (.forwardKey, { shell(shape, surface, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true) }),
+            (.backKey, { shell(shape, surface, ErgoLayout.backKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true) }),
+            (.precisionKey, { shell(shape, surface, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5, followsSurface: true) }),
+            (.easySwitchKey, { shell(shape, surface, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5, followsSurface: true) }),
+            (.tiltLeftMark, { shell(shape, surface, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true) }),
+            (.tiltRightMark, { shell(shape, surface, ErgoLayout.tiltRightMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true) }),
             (.wheelLeft, { Wheel.rubber(side: -1) }),
             (.wheelRight, { Wheel.rubber(side: 1) }),
             (.rimLeft, { Wheel.rim(side: -1) }),
@@ -90,7 +92,21 @@ enum ErgoGeometry {
                                  indices: [0, 1, 2, 0, 2, 3], materials: [ErgoMaterials.desk, ErgoMaterials.desk])
     }
 
-    private static func shell(_ shape: ErgoShape, _ body: @escaping Field, _ region: Region, lift: Float, voxel: Float) -> MeshData {
+    private static func shell(_ shape: ErgoShape, _ body: @escaping Field, _ region: Region, lift: Float, voxel: Float,
+                              followsSurface: Bool = false) -> MeshData {
+        var region = region
+        if followsSurface {
+            // A small part lies on the surface under it, not down the wall beside it: it ends just under its lowest corner.
+            var lowest = Float.infinity
+            for x in [region.lower.x, (region.lower.x + region.upper.x) / 2, region.upper.x] {
+                for z in [region.lower.y, (region.lower.y + region.upper.y) / 2, region.upper.y] {
+                    // Points beside the body have no surface under them.
+                    let height = shape.surface(x: x, z: z, in: body).point.y
+                    if height > 2 { lowest = min(lowest, height) }
+                }
+            }
+            region = region.lowered(to: lowest - 1.5)
+        }
         let field = shape.plate(on: body, region: region, lift: lift)
         let margin: Float = 1.5
         return SurfaceNets.mesh(of: field,
@@ -103,10 +119,10 @@ enum ErgoGeometry {
 enum ErgoLayout {
     static let leftPlate = Region(
         polygon: [Vec2(-24, -12), Vec2(-0.3, -12), Vec2(-0.3, 33), Vec2(-3.2, 39), Vec2(-3.2, 58), Vec2(-24, 54)],
-        rounding: 1.6, lowest: 14)
+        rounding: 1.6, lowest: 21)
     static let rightPlate = Region(
         polygon: [Vec2(0.3, -12), Vec2(24, -12), Vec2(24, 54), Vec2(3.2, 58), Vec2(3.2, 39), Vec2(0.3, 33)],
-        rounding: 1.6, lowest: 14)
+        rounding: 1.6, lowest: 21)
     static let forwardKey = Region(center: Vec2(-28, 15), size: Vec2(5, 12), angle: 0, rounding: 1.2)
     static let backKey = Region(center: Vec2(-28, 32), size: Vec2(5, 12), angle: 0, rounding: 1.2)
     static let precisionKey = Region(center: Vec2(-33, 71), size: Vec2(4, 15), angle: -0.3, rounding: 1.5)
@@ -114,16 +130,16 @@ enum ErgoLayout {
     static let tiltLeftMark = Region(polygon: [Vec2(-10.4, 25), Vec2(-6.4, 22.8), Vec2(-6.4, 27.2)], rounding: 0.3)
     static let tiltRightMark = Region(polygon: [Vec2(10.4, 25), Vec2(6.4, 27.2), Vec2(6.4, 22.8)], rounding: 0.3)
 
-    static let greenLight = Vec3(0, 53.9, 64)
-    static let whiteLight = Vec3(-31, 49.6, 53)
+    static let greenLight = Vec3(0, 52.5, 64)
+    static let whiteLight = Vec3(-31.3, 49.9, 53)
 
     /// The point on each control where its dot is drawn, and the way the surface faces there.
     static let controlPoints: [Control: (point: Vec3, normal: Vec3)] = [
-        .forward: (Vec3(-28.7, 31.7, 14.5), Vec3(-0.75, 0.43, -0.50)),
-        .back: (Vec3(-28.4, 44.8, 31.6), Vec3(-0.45, 0.78, -0.43)),
-        .wheelClick: (Vec3(0, 46.5, 25), Vec3(0, 0.95, -0.3)),
-        .tiltLeft: (Vec3(-8.4, 43.7, 24.5), Vec3(0, 0.87, -0.50)),
-        .tiltRight: (Vec3(8.6, 42.0, 24.5), Vec3(0.23, 0.83, -0.51)),
+        .forward: (Vec3(-28.1, 34.7, 13.8), Vec3(-0.94, 0.21, -0.26)),
+        .back: (Vec3(-28.1, 46.2, 30.8), Vec3(-0.88, 0.40, -0.25)),
+        .wheelClick: (Vec3(0, 49.3, 30.8), Vec3(0, 0.883, 0.469)),
+        .tiltLeft: (Vec3(-8.4, 46.9, 24.5), Vec3(0.09, 0.92, -0.38)),
+        .tiltRight: (Vec3(8.6, 42.4, 24.5), Vec3(0.39, 0.82, -0.41)),
     ]
 }
 
@@ -171,13 +187,13 @@ enum Wheel {
     }
 
     static func rim(side: Float) -> MeshData {
-        lathe(xRange: (halfWidth - rimWidth, halfWidth), side: side, columns: 96, segments: 2) { x, _ in
+        lathe(xRange: (halfWidth - rimWidth, halfWidth), side: side, columns: 96, segments: 2, closesOuterEnd: true) { x, _ in
             ErgoShape.wheelRadius + 0.25
         }
     }
 
     /// A surface of revolution about the wheel axis. `radius` gives the radius at an x and an angle.
-    private static func lathe(xRange: (Float, Float), side: Float, columns: Int, segments: Int,
+    private static func lathe(xRange: (Float, Float), side: Float, columns: Int, segments: Int, closesOuterEnd: Bool = false,
                               radius: (Float, Float) -> Float) -> MeshData {
         var mesh = MeshData()
         let centre = ErgoShape.wheelCenter
@@ -202,6 +218,21 @@ enum Wheel {
             for column in 0..<columns {
                 let a = UInt32(segment * (columns + 1) + column), b = a + 1, c = a + UInt32(columns + 1), d = c + 1
                 mesh.indices.append(contentsOf: side > 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d])
+            }
+        }
+        if closesOuterEnd {
+            // The wheel is a closed drum: its end is a flat disc that faces outwards.
+            let first = UInt32(mesh.positions.count)
+            mesh.positions.append(centre + Vec3(side * xRange.1, 0, 0))
+            mesh.normals.append(Vec3(side, 0, 0))
+            let ring = UInt32(segments * (columns + 1))
+            for column in 0...columns {
+                mesh.positions.append(mesh.positions[Int(ring) + column])
+                mesh.normals.append(Vec3(side, 0, 0))
+            }
+            for column in 0..<columns {
+                let a = first + 1 + UInt32(column)
+                mesh.indices.append(contentsOf: side > 0 ? [first, a + 1, a] : [first, a, a + 1])
             }
         }
         return mesh

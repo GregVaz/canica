@@ -41,7 +41,7 @@ import Testing
         let anchor = try #require(ErgoLayout.controlPoints[.wheelClick])
         let top = OrbitCamera(yaw: 0, pitch: 1.4)
         #expect(MouseStage.visibility(of: anchor, camera: top) > 0.95)
-        let below = OrbitCamera(yaw: 0, pitch: 0.1)
+        let below = OrbitCamera(yaw: .pi, pitch: 0.1)
         #expect(MouseStage.visibility(of: anchor, camera: below) < 0.6)
         let away = (point: anchor.point, normal: -anchor.normal)
         #expect(MouseStage.visibility(of: away, camera: top) == 0.25)
