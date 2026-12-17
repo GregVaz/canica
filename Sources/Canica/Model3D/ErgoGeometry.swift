@@ -151,13 +151,13 @@ enum Wheel {
     }
 
     static func rim(side: Float) -> MeshData {
-        lathe(xRange: (halfWidth - rimWidth, halfWidth), side: side, columns: 96, segments: 2, closesOuterEnd: true) { x, _ in
+        lathe(xRange: (halfWidth - rimWidth, halfWidth), side: side, columns: 96, segments: 2) { x, _ in
             ErgoShape.wheelRadius + 0.25
         }
     }
 
     /// A surface of revolution about the wheel axis. `radius` gives the radius at an x and an angle.
-    private static func lathe(xRange: (Float, Float), side: Float, columns: Int, segments: Int, closesOuterEnd: Bool = false,
+    private static func lathe(xRange: (Float, Float), side: Float, columns: Int, segments: Int,
                               radius: (Float, Float) -> Float) -> MeshData {
         var mesh = MeshData()
         let centre = ErgoShape.wheelCenter
@@ -184,21 +184,22 @@ enum Wheel {
                 mesh.indices.append(contentsOf: side > 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d])
             }
         }
-        if closesOuterEnd {
-            // The wheel is a closed drum: its end is a flat disc that faces outwards.
+        // Every part is a closed solid: a flat disc, as a fan from the axis, shuts each end.
+        func cap(ring: UInt32, at x: Float, facing direction: Float) {
             let first = UInt32(mesh.positions.count)
-            mesh.positions.append(centre + Vec3(side * xRange.1, 0, 0))
-            mesh.normals.append(Vec3(side, 0, 0))
-            let ring = UInt32(segments * (columns + 1))
+            mesh.positions.append(centre + Vec3(side * x, 0, 0))
+            mesh.normals.append(Vec3(direction * side, 0, 0))
             for column in 0...columns {
                 mesh.positions.append(mesh.positions[Int(ring) + column])
-                mesh.normals.append(Vec3(side, 0, 0))
+                mesh.normals.append(Vec3(direction * side, 0, 0))
             }
             for column in 0..<columns {
                 let a = first + 1 + UInt32(column)
-                mesh.indices.append(contentsOf: side > 0 ? [first, a + 1, a] : [first, a, a + 1])
+                mesh.indices.append(contentsOf: (side * direction > 0) ? [first, a, a + 1] : [first, a + 1, a])
             }
         }
+        cap(ring: 0, at: xRange.0, facing: -1)
+        cap(ring: UInt32(segments * (columns + 1)), at: xRange.1, facing: 1)
         return mesh
     }
 }

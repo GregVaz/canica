@@ -199,6 +199,27 @@ import Testing
 }
 
 @Suite struct WheelTests {
+    /// Every edge of a closed solid is used once in each direction, so nothing of the inside shows through.
+    private func isClosed(_ mesh: MeshData) -> Bool {
+        func key(_ point: Vec3) -> SIMD3<Int> { SIMD3(Int((point.x * 100).rounded()), Int((point.y * 100).rounded()), Int((point.z * 100).rounded())) }
+        struct Edge: Hashable { var from: SIMD3<Int>, to: SIMD3<Int> }
+        var count: [Edge: Int] = [:]
+        for t in stride(from: 0, to: mesh.indices.count, by: 3) {
+            let corners = (0..<3).map { key(mesh.positions[Int(mesh.indices[t + $0])]) }
+            for i in 0..<3 where corners[i] != corners[(i + 1) % 3] {
+                count[Edge(from: corners[i], to: corners[(i + 1) % 3]), default: 0] += 1
+            }
+        }
+        return count.allSatisfy { edge, times in times == 1 && count[Edge(from: edge.to, to: edge.from)] == 1 }
+    }
+
+    @Test func everyPieceOfTheWheelIsAClosedSolid() {
+        for side: Float in [-1, 1] {
+            #expect(isClosed(Wheel.rubber(side: side)), "rubber \(side)")
+            #expect(isClosed(Wheel.rim(side: side)), "rim \(side)")
+        }
+    }
+
     @Test func theRibsTurnTheNormalSmoothlyFromOneColumnToTheNext() {
         let rubber = Wheel.rubber(side: 1)
         let columns = Wheel.columns
