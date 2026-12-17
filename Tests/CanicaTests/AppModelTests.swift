@@ -34,12 +34,17 @@ private final class Ran: Sendable {
     init(_ value: Bool) { self.value = value }
 }
 
+@MainActor private final class Counter {
+    var value = 0
+}
+
 @MainActor private final class Harness {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("canica-tests-\(UUID().uuidString)")
     let tap: FakeTap
     let watcher = FakeWatcher()
     let trusted: Flag
     let ran = Ran()
+    let prompts = Counter()
     let model: AppModel
 
     var fileURL: URL { folder.appendingPathComponent("config.json") }
@@ -50,11 +55,13 @@ private final class Ran: Sendable {
         let tap = FakeTap(startResults: tapStarts)
         self.tap = tap
         let ran = ran
+        let prompts = prompts
         model = AppModel(
             store: store ?? SettingsStore(fileURL: folder.appendingPathComponent("config.json")),
             makeTap: { handler, interrupted in tap.handler = handler; tap.interrupted = interrupted; return tap },
             watcher: watcher,
             isTrusted: { flag.value },
+            promptForAccess: { prompts.value += 1 },
             runAction: { action in ran.actions.withLock { $0.append(action) } },
             tiltLightDuration: .milliseconds(30))
     }
@@ -70,6 +77,35 @@ private final class Ran: Sendable {
 
 @MainActor @Suite struct AppModelTests {
     // MARK: Start-up and permission
+
+    @Test func nothingAsksMacOSForAccessUntilThePersonClicks() {
+        let harness = Harness(trusted: false)
+        harness.model.start()
+        harness.model.refreshPermission()
+        #expect(harness.prompts.value == 0)
+    }
+
+    @Test func theFirstClickAsksMacOSAndLeavesTheSettingsToItsDialog() {
+        let harness = Harness(trusted: false)
+        harness.model.start()
+        #expect(harness.model.requestAccess() == .askedMacOS)
+        #expect(harness.prompts.value == 1)
+    }
+
+    @Test func laterClicksOpenTheSettingsWithoutAskingAgain() {
+        let harness = Harness(trusted: false)
+        harness.model.start()
+        _ = harness.model.requestAccess()
+        #expect(harness.model.requestAccess() == .openSettings)
+        #expect(harness.prompts.value == 1)
+    }
+
+    @Test func aStaleGrantGoesStraightToTheSettings() {
+        let harness = Harness(trusted: true, tapStarts: [false])
+        harness.model.start()
+        #expect(harness.model.requestAccess() == .openSettings)
+        #expect(harness.prompts.value == 0)
+    }
 
     @Test func startingWithPermissionStartsTheTapAndTheWatcher() {
         let harness = Harness()

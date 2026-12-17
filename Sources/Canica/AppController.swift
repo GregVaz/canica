@@ -139,7 +139,9 @@ import SwiftUI
                               backing: .buffered, defer: false)
         let host = NSHostingView(rootView: MainWindowView(
             model: model,
-            openAccessibilitySettings: { NSWorkspace.shared.open(Self.accessibilitySettings) }))
+            openAccessibilitySettings: { [model] in
+                if model.requestAccess() == .openSettings { NSWorkspace.shared.open(Self.accessibilitySettings) }
+            }))
         // The window decides its size, not the content.
         host.sizingOptions = []
         window.contentView = host

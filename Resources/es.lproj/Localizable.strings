@@ -56,6 +56,7 @@
 "Connect your %@ to use these actions." = "Conecta tu %@ para usar estas acciones.";
 "Press a button on your mouse to see it light up." = "Presiona un botón del mouse para verlo encenderse.";
 "Drag the model to turn it." = "Arrastra el modelo para girarlo.";
+"Not in the list? Add Canica with the + button." = "¿No aparece? Agrega Canica con el botón +.";
 "Open Accessibility Settings" = "Abrir los ajustes de Accesibilidad";
 
 /* Menu */

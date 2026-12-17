@@ -17,6 +17,7 @@ struct StatusBar: View {
                 case .needsPermission:
                     Text("Canica needs Accessibility access").font(.callout.weight(.semibold))
                     Text("It uses it to receive the extra buttons of your mouse. It does not receive the keys you type or the pointer movement.")
+                    Text("Not in the list? Add Canica with the + button.")
                 case .permissionNotWorking:
                     Text("Accessibility access is not working").font(.callout.weight(.semibold))
                     Text("macOS kept the permission of an older copy of Canica. Remove Canica from the list with the minus button and add it again.")

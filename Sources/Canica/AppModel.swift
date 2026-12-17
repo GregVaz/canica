@@ -27,6 +27,8 @@ import Observation
     @ObservationIgnored private let makeTap: (@escaping @Sendable (InputEvent) -> Bool, @escaping @Sendable () -> Void) -> any EventTapping
     @ObservationIgnored private let watcher: any DeviceWatching
     @ObservationIgnored private let isTrusted: @MainActor () -> Bool
+    @ObservationIgnored private let promptForAccess: @MainActor () -> Void
+    @ObservationIgnored private var hasAskedForAccess = false
     @ObservationIgnored private let runAction: @Sendable (Action) -> Void
     @ObservationIgnored private let tiltLightDuration: Duration
     @ObservationIgnored private var router: InputRouter?
@@ -38,6 +40,7 @@ import Observation
          makeTap: @escaping (@escaping @Sendable (InputEvent) -> Bool, @escaping @Sendable () -> Void) -> any EventTapping,
          watcher: any DeviceWatching,
          isTrusted: @escaping @MainActor () -> Bool,
+         promptForAccess: @escaping @MainActor () -> Void,
          runAction: @escaping @Sendable (Action) -> Void,
          tiltLightDuration: Duration = .milliseconds(250)) {
         let settings = store.load()
@@ -47,6 +50,7 @@ import Observation
         self.makeTap = makeTap
         self.watcher = watcher
         self.isTrusted = isTrusted
+        self.promptForAccess = promptForAccess
         self.runAction = runAction
         self.tiltLightDuration = tiltLightDuration
         self.hasPermission = isTrusted()
@@ -60,6 +64,10 @@ import Observation
                   watcher: DeviceWatcher(),
                   // The plain check: the variant with a prompt would open the system dialog.
                   isTrusted: { AXIsProcessTrusted() },
+                  promptForAccess: {
+                      // The key of kAXTrustedCheckOptionPrompt, which Swift 6 cannot read as a global.
+                      _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+                  },
                   runAction: { ActionRunner().run($0) })
     }
 
@@ -85,6 +93,18 @@ import Observation
         } catch {
             saveError = error.localizedDescription
         }
+    }
+
+    enum AccessStep: Equatable { case askedMacOS, openSettings }
+
+    /// What the access button does. The first click lets macOS list Canica and show its own
+    /// dialog, whose button opens the settings: opening them as well would put two windows on
+    /// screen. After that, or when the grant exists but does not work, it opens the settings.
+    func requestAccess() -> AccessStep {
+        guard !hasPermission, !hasAskedForAccess else { return .openSettings }
+        hasAskedForAccess = true
+        promptForAccess()
+        return .askedMacOS
     }
 
     // MARK: Running
