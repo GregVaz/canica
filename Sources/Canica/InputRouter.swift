@@ -41,6 +41,12 @@ final class InputRouter: Sendable {
         light(.allReleased)
     }
 
+    /// The tap was stopped, or is about to start: what it remembered of earlier presses no longer
+    /// describes what apps received, so a later release must not mirror it.
+    func forgetPresses() {
+        state.withLock { $0.interpreter = InputInterpreter() }
+    }
+
     func update(actions: [Control: Action], isActive: Bool) {
         state.withLock {
             $0.actions = actions

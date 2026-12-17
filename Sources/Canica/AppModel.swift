@@ -149,12 +149,14 @@ import Observation
             hasPermission = granted
             if !granted {
                 tap?.stop()
+                router?.forgetPresses()
                 isListening = false
                 clearLights()
             }
             updateRouter()
         }
         if granted, !isListening, let tap {
+            router?.forgetPresses()
             isListening = tap.start()
         }
     }

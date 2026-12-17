@@ -145,6 +145,30 @@ private final class Ran: Sendable {
         #expect(harness.model.litControls.isEmpty)
     }
 
+    @Test func aPressRememberedBeforeTheTapWasStoppedDoesNotSwallowALaterRelease() throws {
+        let harness = Harness()
+        harness.startConnected()
+        harness.model.assign(.missionControl, to: .back)
+        let handler = try #require(harness.tap.handler)
+        #expect(handler(.buttonDown(3)), "the press is swallowed and remembered")
+        harness.trusted.value = false
+        harness.model.refreshPermission()
+        harness.trusted.value = true
+        harness.model.refreshPermission()
+        #expect(!handler(.buttonUp(3)), "its release belongs to a press the tap never saw")
+    }
+
+    @Test func aTapThatMacOSDisabledForAMomentStillMirrorsALateRelease() throws {
+        let harness = Harness()
+        harness.startConnected()
+        harness.model.assign(.missionControl, to: .back)
+        let handler = try #require(harness.tap.handler)
+        #expect(handler(.buttonDown(3)))
+        let interrupted = try #require(harness.tap.interrupted)
+        interrupted()
+        #expect(handler(.buttonUp(3)))
+    }
+
     @Test func grantedPermissionWithATapThatFailsIsNotListeningUntilARetryWorks() {
         let harness = Harness(tapStarts: [false, true])
         harness.model.start()
