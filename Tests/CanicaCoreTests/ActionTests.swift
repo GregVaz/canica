@@ -58,6 +58,38 @@ import Testing
         }
     }
 
+    @Test func everySimpleActionEncodesToItsOwnCaseName() throws {
+        // The exhaustive switch stops compiling when a case is added, so the table cannot be forgotten.
+        func name(_ action: Action) -> String? {
+            switch action {
+            case .passThrough: "passThrough"
+            case .missionControl: "missionControl"
+            case .appExpose: "appExpose"
+            case .showDesktop: "showDesktop"
+            case .previousDesktop: "previousDesktop"
+            case .nextDesktop: "nextDesktop"
+            case .browserBack: "browserBack"
+            case .browserForward: "browserForward"
+            case .volumeUp: "volumeUp"
+            case .volumeDown: "volumeDown"
+            case .mute: "mute"
+            case .playPause: "playPause"
+            case .nextTrack: "nextTrack"
+            case .previousTrack: "previousTrack"
+            case .shortcut: nil
+            }
+        }
+        let all: [Action] = [
+            .passThrough, .missionControl, .appExpose, .showDesktop, .previousDesktop, .nextDesktop,
+            .browserBack, .browserForward, .volumeUp, .volumeDown, .mute, .playPause, .nextTrack, .previousTrack,
+        ]
+        for action in all {
+            let expected = try #require(name(action))
+            #expect(try encode(action) == "\"\(expected)\"")
+            #expect(try decode(Action.self, "\"\(expected)\"") == action)
+        }
+    }
+
     @Test func anUnknownActionNameFailsToDecode() {
         #expect(throws: (any Error).self) { try decode(Action.self, "\"teleport\"") }
     }

@@ -74,12 +74,22 @@ public struct SettingsStore: Sendable {
     }
 
     public func load() -> Settings {
-        guard let data = try? Data(contentsOf: fileURL) else { return .defaults }
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return .defaults
+        } catch {
+            // Unreadable is not missing: move the file aside so the next save cannot overwrite it.
+            // rename(2) needs no read permission on the file itself.
+            _ = rename(fileURL.path, backupURL.path)
+            return .defaults
+        }
         if let settings = try? JSONDecoder().decode(Settings.self, from: data),
            settings.version <= Settings.currentVersion {
             return settings
         }
-        keepBackup()
+        keepBackup(of: data)
         return .defaults
     }
 
@@ -90,25 +100,27 @@ public struct SettingsStore: Sendable {
                                         attributes: [.posixPermissions: 0o700])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(settings)
+        try writePrivately(try encoder.encode(settings), to: fileURL)
+    }
 
-        // Create the temporary file already private, then swap it in: the file is never readable by others.
-        let temporary = folder.appendingPathComponent(".config-\(UUID().uuidString).tmp")
-        guard fileManager.createFile(atPath: temporary.path, contents: data,
-                                     attributes: [.posixPermissions: 0o600]) else {
+    /// Writes a 0600 temporary file next to `destination` and renames it over it. Unlike
+    /// `replaceItemAt`, `rename(2)` keeps the temporary file's mode when the destination exists.
+    private func writePrivately(_ data: Data, to destination: URL) throws {
+        let temporary = destination.deletingLastPathComponent()
+            .appendingPathComponent(".config-\(UUID().uuidString).tmp")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: data,
+                                             attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        do {
-            _ = try fileManager.replaceItemAt(fileURL, withItemAt: temporary)
-        } catch {
-            try? fileManager.removeItem(at: temporary)
-            throw error
+        guard rename(temporary.path, destination.path) == 0 else {
+            let code = errno
+            try? FileManager.default.removeItem(at: temporary)
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
     }
 
-    private func keepBackup() {
-        let fileManager = FileManager.default
-        try? fileManager.removeItem(at: backupURL)
-        try? fileManager.copyItem(at: fileURL, to: backupURL)
+    /// The previous backup is only replaced once the new one is fully written.
+    private func keepBackup(of data: Data) {
+        try? writePrivately(data, to: backupURL)
     }
 }

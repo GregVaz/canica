@@ -117,4 +117,53 @@ import Testing
             #expect(!exists(folder.appendingPathComponent("config.backup.json")))
         }
     }
+
+    @Test func savingOverAnExistingWorldReadableFileMakesItPrivate() throws {
+        try withTemporaryFolder { folder in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent("config.json")
+            try Data("{}".utf8).write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+            try SettingsStore(fileURL: url).save(sample)
+            #expect(try permissions(url) == 0o600)
+        }
+    }
+
+    @Test func aFileThatCannotBeReadIsKeptAsTheBackupAndLaterSavesDoNotTouchIt() throws {
+        try withTemporaryFolder { folder in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent("config.json")
+            let backup = folder.appendingPathComponent("config.backup.json")
+            let content = Data(#"{"version":1,"isPaused":true,"actions":{}}"#.utf8)
+            try content.write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+
+            let store = SettingsStore(fileURL: url)
+            #expect(store.load() == .defaults)
+            #expect(!exists(url))
+            try store.save(sample)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
+            #expect(try Data(contentsOf: backup) == content)
+        }
+    }
+
+    @Test func makingABackupLeavesNoTemporaryFileBehind() throws {
+        try withTemporaryFolder { folder in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent("config.json")
+            try Data("damaged".utf8).write(to: url)
+            _ = SettingsStore(fileURL: url).load()
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+            #expect(names == ["config.backup.json", "config.json"])
+        }
+    }
+
+    @Test func savingLeavesNoTemporaryFileBehind() throws {
+        try withTemporaryFolder { folder in
+            let url = folder.appendingPathComponent("config.json")
+            try SettingsStore(fileURL: url).save(sample)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["config.json"])
+        }
+    }
 }

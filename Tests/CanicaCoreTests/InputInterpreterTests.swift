@@ -125,6 +125,22 @@ import Testing
         #expect(release == Decision())
     }
 
+    @Test func aPressWhileInactiveDefinesItsOwnReleaseEvenAfterALostRelease() {
+        var interpreter = InputInterpreter()
+        _ = interpreter.handle(.buttonDown(3), at: 0, actions: [.back: .mute], isActive: true)
+        _ = interpreter.handle(.buttonDown(3), at: 1, actions: [.back: .mute], isActive: false)
+        let release = interpreter.handle(.buttonUp(3), at: 1.1, actions: [.back: .mute], isActive: true)
+        #expect(release == Decision())
+    }
+
+    @Test func theLatestOfTwoPressesWithoutAReleaseDefinesTheRelease() {
+        var interpreter = InputInterpreter()
+        _ = interpreter.handle(.buttonDown(3), at: 0, actions: [.back: .mute], isActive: true)
+        _ = interpreter.handle(.buttonDown(3), at: 1, actions: [:], isActive: true)
+        let release = interpreter.handle(.buttonUp(3), at: 1.1, actions: [.back: .mute], isActive: true)
+        #expect(release == Decision(swallow: false, run: nil, pressed: nil, released: .back))
+    }
+
     // MARK: Tilt
 
     @Test func theSignOfHorizontalScrollMapsToTiltDirection() {

@@ -35,6 +35,7 @@ public struct InputInterpreter: Sendable {
 
     public init() {}
 
+    /// `time` must come from a monotonic clock, so a clock change cannot end or extend a tilt.
     public mutating func handle(_ event: InputEvent, at time: TimeInterval,
                                 actions: [Control: Action], isActive: Bool) -> Decision {
         switch event {
