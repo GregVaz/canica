@@ -39,17 +39,17 @@ struct ErgoMaterials: Sendable {
     func material(for part: ErgoPart, state: PartState) -> SurfaceMaterial {
         switch part {
         case .body:
-            var body = graphite(0.12, roughness: 0.5, specular: 0.8)
+            var body = graphite(0.085, roughness: 0.5, specular: 0.8)
             body.seams = true
             return body
         case .leftPlate, .rightPlate:
-            return graphite(0.20, roughness: 0.46, specular: 0.55)
+            return graphite(0.14, roughness: 0.46, specular: 0.55)
         case .precisionKey, .easySwitchKey:
-            return graphite(0.32, roughness: 0.4, specular: 0.6)
+            return graphite(0.20, roughness: 0.4, specular: 0.6)
         case .forwardKey, .backKey, .tiltLeftMark, .tiltRightMark, .wheelLeft, .wheelRight, .rimLeft, .rimRight:
             return state == .rest ? resting(part) : glowing(part, intensity: state == .lit ? 1.0 : 0.35)
         case .ball:
-            return SurfaceMaterial(kind: .speckled, albedo: Self.linear(white: 0.40), roughness: 0.1, specular: 1.1, reflection: 1.5,
+            return SurfaceMaterial(kind: .speckled, albedo: Self.linear(white: 0.24), roughness: 0.1, specular: 1.1, reflection: 1.5,
                                    occlusion: 0.9)
         case .greenLight:
             return SurfaceMaterial(kind: .unlit, emission: Self.linear(red: 0.2, green: 0.95, blue: 0.45))
@@ -60,19 +60,21 @@ struct ErgoMaterials: Sendable {
 
     private func graphite(_ white: Double, roughness: Float, specular: Float) -> SurfaceMaterial {
         // The dark window background needs a lighter body, or the buttons disappear.
-        SurfaceMaterial(albedo: Self.linear(white: white + (appearance == .dark ? 0.05 : 0)), roughness: roughness, specular: specular)
+        // A little cool, like the graphite of the real mouse.
+        let level = white + (appearance == .dark ? 0.04 : 0)
+        return SurfaceMaterial(albedo: Self.linear(red: level * 0.95, green: level * 0.97, blue: level * 1.07), roughness: roughness, specular: specular)
     }
 
     private func resting(_ part: ErgoPart) -> SurfaceMaterial {
         switch part {
         case .wheelLeft, .wheelRight:
-            return graphite(0.085, roughness: 0.75, specular: 0.35)
+            return graphite(0.06, roughness: 0.75, specular: 0.35)
         case .rimLeft, .rimRight:
             return SurfaceMaterial(albedo: Self.linear(white: 0.80), roughness: 0.36, specular: 1, metallic: 1, reflection: 0.9)
         case .tiltLeftMark, .tiltRightMark:
-            return graphite(0.55, roughness: 0.5, specular: 0.5)
+            return graphite(0.30, roughness: 0.5, specular: 0.5)
         default:
-            return graphite(0.32, roughness: 0.38, specular: 0.6)
+            return graphite(0.20, roughness: 0.38, specular: 0.6)
         }
     }
 
