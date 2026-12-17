@@ -46,8 +46,8 @@ enum PartState: Hashable, Sendable {
             } else {
                 material.baseColor = .init(tint: NSColor(white: 0.5, alpha: 1))
             }
-            material.metallic = .init(floatLiteral: 0.35)
-            material.roughness = .init(floatLiteral: 0.2)
+            material.metallic = .init(floatLiteral: 0.5)
+            material.roughness = .init(floatLiteral: 0.16)
             material.clearcoat = .init(floatLiteral: 1)
             material.clearcoatRoughness = .init(floatLiteral: 0.05)
             return material

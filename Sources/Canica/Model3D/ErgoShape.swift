@@ -13,7 +13,7 @@ enum ErgoPart: Hashable, CaseIterable, Sendable {
 /// The MX Ergo as signed distance fields, in millimetres (x right, y up, z back from the front edge),
 /// measured from Logitech's product photos. See mx-ergo-geometry.md in the plan.
 struct ErgoShape: Sendable {
-    static let ballCenter = Vec3(-39.5, 31, 54)
+    static let ballCenter = Vec3(-37.5, 31, 54)
     static let ballRadius: Float = 17
     static let wheelCenter = Vec3(0, 34.5, 25)
     static let wheelRadius: Float = 12
