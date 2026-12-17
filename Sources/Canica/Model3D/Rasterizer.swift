@@ -243,7 +243,8 @@ final class Rasterizer: Sendable {
 
     typealias Shader = @Sendable (Fragment) -> SIMD4<Float>
 
-    static let maximumBands = 128
+    /// Memory a band may take for its samples: wide pictures get thinner bands, so that every worker's share stays small.
+    static let bandBytes = 1_500_000
     private let scratch = ScratchPool()
 
     /// Draws the mesh into the frame buffer, which it overwrites. `shade` receives a visible point and gives its
@@ -253,7 +254,8 @@ final class Rasterizer: Sendable {
         let samples = min(max(settings.samples, 1), 4)
         let width = frame.width, height = frame.height
         let sampleWidth = width * samples
-        let bandCount = min(max(settings.bands ?? (height + 15) / 16, 1), min(height, Self.maximumBands))
+        let thickest = max(Self.bandBytes / (sampleWidth * samples * MemoryLayout<VisibleSample>.stride), 1)
+        let bandCount = min(max(settings.bands ?? (height + min(thickest, 16) - 1) / min(thickest, 16), 1), height)
         let bandRows = (height + bandCount - 1) / bandCount
         let bands = (height + bandRows - 1) / bandRows
 

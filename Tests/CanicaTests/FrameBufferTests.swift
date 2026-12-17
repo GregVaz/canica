@@ -80,4 +80,16 @@ import Testing
         try draw(fresh, width: 800 + 39 * 12, height: 760 + 39 * 11)
         #expect(growing.scratchBytes <= fresh.scratchBytes + 1_000_000, "\(growing.scratchBytes) bytes against \(fresh.scratchBytes)")
     }
+
+    @Test func aWidePictureUsesThinBandsSoThatTheScratchMemoryStaysSmall() throws {
+        let mesh = TriangleMesh(positions: [Vec3(-1, -1, 5), Vec3(1, -1, 5), Vec3(0, 1, 5)], normals: [Vec3](repeating: Vec3(0, 0, -1), count: 3),
+                                indices: [0, 2, 1], materials: [0])
+        let (width, height) = (4184, 2580)
+        let frame = try #require(FrameBuffer(width: width, height: height))
+        let camera = Projection(eye: .zero, right: Vec3(1, 0, 0), up: Vec3(0, 1, 0), forward: Vec3(0, 0, 1), focal: 1000,
+                                centre: Vec2(Float(width) / 2, Float(height) / 2), near: 0.1)
+        let rasterizer = Rasterizer()
+        rasterizer.draw(mesh, projection: camera, into: frame, settings: .init(samples: 2)) { _ in SIMD4(1, 1, 1, 1) }
+        #expect(rasterizer.scratchBytes < 40_000_000, "\(rasterizer.scratchBytes / 1_000_000) MB of scratch")
+    }
 }

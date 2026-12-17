@@ -120,6 +120,17 @@ import Testing
         #expect(try #require(await renderer.render(small)).width == 400, "a small window needs no draft")
     }
 
+    @Test func theSamplesPerPixelFallAsThePictureGrows() {
+        #expect(MouseRenderer.samples(forPixels: 1_040_000, isDraft: false) == 3)
+        #expect(MouseRenderer.samples(forPixels: 4_184 * 2_580, isDraft: false) == 2)
+        #expect(MouseRenderer.samples(forPixels: 7_000 * 4_300, isDraft: false) == 1)
+        #expect(MouseRenderer.samples(forPixels: 1_000, isDraft: true) == 2)
+        for pixels in [500_000, 2_000_000, 5_000_000, 12_000_000, 40_000_000] {
+            let samples = MouseRenderer.samples(forPixels: pixels, isDraft: false)
+            #expect(pixels * samples * samples <= 48_000_000 || samples == 1, "\(pixels)")
+        }
+    }
+
     @Test func releasingTheMemoryOfTheRendererDoesNotChangeTheNextPicture() async throws {
         let renderer = renderer()
         let before = try bytes(try #require(await renderer.render(request(.start))))

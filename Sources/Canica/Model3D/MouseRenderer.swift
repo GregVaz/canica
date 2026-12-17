@@ -25,6 +25,12 @@ struct RenderRequest: Equatable {
 
     /// Number of pixels above which a draft is drawn smaller.
     nonisolated static let draftPixelBudget = 1_600_000
+    /// Samples per pixel along each axis: 3x3 while the picture is small, fewer as it grows, so that a huge stage costs
+    /// about what a large one does. A draft always takes 2x2.
+    nonisolated static func samples(forPixels pixels: Int, isDraft: Bool) -> Int {
+        if isDraft { return 2 }
+        return pixels <= 2_700_000 ? 3 : pixels <= 12_000_000 ? 2 : 1
+    }
 
     private init(scene: ModelScene) {
         engine = Engine(scene: scene)
@@ -61,14 +67,12 @@ struct RenderRequest: Equatable {
 
         func render(_ request: RenderRequest) -> CGImage? {
             var width = request.width, height = request.height
-            var samples = 2
             if request.isDraft, width * height > MouseRenderer.draftPixelBudget {
                 let scale = (Double(MouseRenderer.draftPixelBudget) / Double(width * height)).squareRoot()
                 width = max(Int((Double(width) * scale).rounded()), 1)
                 height = max(Int((Double(height) * scale).rounded()), 1)
-            } else if !request.isDraft {
-                samples = 3
             }
+            let samples = MouseRenderer.samples(forPixels: width * height, isDraft: request.isDraft)
             guard let frame = FrameBuffer(width: width, height: height) else { return nil }
             let size = CGSize(width: width, height: height)
             let camera = request.camera
