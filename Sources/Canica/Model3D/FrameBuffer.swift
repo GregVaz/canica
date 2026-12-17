@@ -54,6 +54,7 @@ struct Slab<T>: @unchecked Sendable {
     }
 
     func fill(_ value: T, in range: Range<Int>) {
+        precondition(range.lowerBound >= 0 && range.upperBound <= count)
         (pointer + range.lowerBound).update(repeating: value, count: range.count)
     }
 
@@ -199,7 +200,9 @@ final class FrameBuffer: Sendable {
 enum Parallel {
     /// `body(0)`, `body(1)`, ... computed on all cores and collected in order. For plain values only.
     static func map<T>(count: Int, chunk: Int = 2048, _ body: @Sendable (Int) -> T) -> [T] {
-        guard count > 0, let memory = PageMemory(bytes: count * MemoryLayout<T>.stride) else { return [] }
+        guard count > 0 else { return [] }
+        // Without page memory to spare, the plain way still gives every value.
+        guard let memory = PageMemory(bytes: count * MemoryLayout<T>.stride) else { return (0..<count).map(body) }
         let slab = memory.slab(of: T.self, count: count)
         DispatchQueue.concurrentPerform(iterations: (count + chunk - 1) / chunk) { block in
             for index in block * chunk..<min((block + 1) * chunk, count) { slab[index] = body(index) }
