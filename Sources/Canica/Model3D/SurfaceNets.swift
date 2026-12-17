@@ -6,6 +6,8 @@ struct MeshData: Sendable {
     var positions: [Vec3] = []
     var normals: [Vec3] = []
     var uvs: [Vec2] = []
+    /// 1 where the surface is open, towards 0 where it is closed in. Filled after the mesh is made.
+    var occlusion: [Float] = []
     var indices: [UInt32] = []
 
     var isEmpty: Bool { indices.isEmpty }
