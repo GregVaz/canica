@@ -109,6 +109,7 @@ import SwiftUI
 
     func showWindow() {
         defaults.set(true, forKey: Self.seenWindowKey)
+        MouseModelHost.shared.wake()
         let window = self.window ?? makeWindow()
         self.window = window
         if window.isMiniaturized { window.deminiaturize(nil) }
@@ -137,6 +138,7 @@ import SwiftUI
 
     func windowWillClose(_ notification: Notification) {
         model.selectedControl = nil
+        MouseModelHost.shared.release()
         NSApplication.shared.setActivationPolicy(.accessory)
     }
 

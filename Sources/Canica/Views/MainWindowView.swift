@@ -26,15 +26,16 @@ struct MainWindowView: View {
             HStack(spacing: 0) {
                 column(.left, [.forward, .back], at: [0.16, 0.36])
                 MouseStage(mouse: mouse, litControls: model.litControls, selectedControl: model.selectedControl,
-                           onSelect: { model.selectedControl = $0 })
-                    .padding(.vertical, 24)
+                           isPaused: model.isPaused, onSelect: { model.selectedControl = $0 })
+                    .padding(.vertical, 10)
                     // Only drawings are dimmed: dimmed text cannot keep 4.5:1 (the secondary text is 3.95:1 undimmed in light).
                     .opacity(model.isPaused ? 0.6 : 1)
-                column(.right, [.tiltLeft, .wheelClick, .tiltRight], at: [0.1, 0.27, 0.44])
+                // Ordered like their dots on the model (the right tilt is the highest), so that no two lines cross.
+                column(.right, [.tiltRight, .wheelClick, .tiltLeft], at: [0.17, 0.39, 0.53])
             }
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .backgroundPreferenceValue(ControlAnchors.self) { anchors in
+            .overlayPreferenceValue(ControlAnchors.self) { anchors in
                 GeometryReader { proxy in lines(anchors, in: proxy) }
             }
             Divider()
@@ -128,13 +129,17 @@ struct MainWindowView: View {
                     let label = proxy[labelAnchor]
                     let isLeft = label.midX < proxy.size.width / 2
                     let start = CGPoint(x: isLeft ? label.maxX + 2 : label.minX - 2, y: label.midY)
+                    // The line stops at the edge of the dot, not at its middle.
+                    let length = max(hypot(dot.x - start.x, dot.y - start.y), 1)
+                    let gap: CGFloat = model.litControls.contains(control) ? 7 : 5
+                    let end = CGPoint(x: dot.x - (dot.x - start.x) / length * gap, y: dot.y - (dot.y - start.y) / length * gap)
                     let isLit = model.litControls.contains(control)
                     Path { path in
                         path.move(to: start)
-                        path.addLine(to: dot)
+                        path.addLine(to: end)
                     }
                     .stroke(isLit ? Color.marble : Color.secondary.opacity(0.55), lineWidth: isLit ? 2 : 1)
-                    .opacity(model.isPaused ? 0.6 : 1)
+                    .opacity((model.isPaused ? 0.6 : 1) * (anchors[control]?.visibility ?? 1))
                 }
             }
         }

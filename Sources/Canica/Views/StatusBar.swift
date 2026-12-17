@@ -27,7 +27,7 @@ struct StatusBar: View {
                 case .noMouse:
                     Text(verbatim: localized("Connect your %@ to use these actions.", mouseName))
                 case .hint:
-                    Text("Press a button on your mouse to see it light up.")
+                    Text(verbatim: localized("Press a button on your mouse to see it light up.") + " " + localized("Drag the model to turn it."))
                 }
             }
             .font(.callout)

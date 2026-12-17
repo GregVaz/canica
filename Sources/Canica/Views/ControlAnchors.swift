@@ -5,6 +5,8 @@ import SwiftUI
 struct ControlAnchors: PreferenceKey {
     struct Entry {
         var dot: Anchor<CGPoint>?
+        /// 1 when the control faces the camera, less when it turns away: its line fades with it.
+        var visibility: Double = 1
         var label: Anchor<CGRect>?
     }
 
@@ -13,7 +15,10 @@ struct ControlAnchors: PreferenceKey {
     static func reduce(value: inout [Control: Entry], nextValue: () -> [Control: Entry]) {
         for (control, entry) in nextValue() {
             var merged = value[control] ?? Entry()
-            if let dot = entry.dot { merged.dot = dot }
+            if let dot = entry.dot {
+                merged.dot = dot
+                merged.visibility = entry.visibility
+            }
             if let label = entry.label { merged.label = label }
             value[control] = merged
         }

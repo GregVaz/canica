@@ -55,6 +55,7 @@
 "The change works until Canica quits." = "El cambio funcionará hasta que cierres Canica.";
 "Connect your %@ to use these actions." = "Conecta tu %@ para usar estas acciones.";
 "Press a button on your mouse to see it light up." = "Presiona un botón del mouse para verlo encenderse.";
+"Drag the model to turn it." = "Arrastra el modelo para girarlo.";
 "Open Accessibility Settings" = "Abrir los ajustes de Accesibilidad";
 
 /* Menu */

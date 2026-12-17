@@ -1,68 +1,164 @@
+import AppKit
 import CanicaCore
 import SwiftUI
 
-/// The centre of the window: the mouse and one dot per control. Task 4 replaces the drawing with a
-/// 3D model and keeps this interface: it reports where each control is drawn through `ControlAnchors`.
+/// The centre of the window: the 3D mouse, one dot per control, and the way to turn the model.
+/// It reports where each control is drawn through `ControlAnchors`.
 struct MouseStage: View {
     let mouse: MouseModel
     let litControls: Set<Control>
     let selectedControl: Control?
+    var isPaused = false
     let onSelect: (Control) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
 
-    // Millimetres from the MX Ergo photos: x to the right of the click-button seam, z back from the front edge.
-    private static let outline: [CGPoint] = [
-        (0, 0), (22, 11), (37, 27), (47, 53), (45, 72), (37, 94), (22, 115), (2, 132), (-13, 132),
-        (-33, 123), (-38, 110), (-39, 97), (-45, 85), (-48, 70), (-46, 42), (-36, 25), (-30, 11), (-25, 4),
-    ].map { CGPoint(x: $0.0, y: $0.1) }
-    private static let bounds = CGRect(x: -48, y: 0, width: 95, height: 132)
+    @ViewState private var camera = OrbitCamera.start
+    @ViewState private var dragOrigin: OrbitCamera?
+    @ViewState private var reset: Task<Void, Never>?
+    private let host = MouseModelHost.shared
 
-    private static let dots: [Control: CGPoint] = [
-        .forward: CGPoint(x: -31, y: 14), .back: CGPoint(x: -31, y: 33),
-        .tiltLeft: CGPoint(x: -11, y: 17), .wheelClick: CGPoint(x: 0, y: 28), .tiltRight: CGPoint(x: 11, y: 39),
-    ]
+    /// Distance, in points, within which a click on the model picks a control.
+    fileprivate static let pickRadius: CGFloat = 24
 
     var body: some View {
         GeometryReader { proxy in
-            let scale = min(proxy.size.width / Self.bounds.width, proxy.size.height / Self.bounds.height)
-            let origin = CGPoint(x: (proxy.size.width - Self.bounds.width * scale) / 2,
-                                 y: (proxy.size.height - Self.bounds.height * scale) / 2)
-            let point = { (mm: CGPoint) in
-                CGPoint(x: origin.x + (mm.x - Self.bounds.minX) * scale, y: origin.y + (mm.y - Self.bounds.minY) * scale)
-            }
+            let size = proxy.size
             ZStack(alignment: .topLeading) {
-                outlinePath(point).fill(.quaternary.opacity(0.5))
-                outlinePath(point).stroke(.secondary.opacity(0.7), lineWidth: 1.5)
-                ForEach(mouse.controls, id: \.self) { control in
-                    if let mm = Self.dots[control] {
-                        ControlDot(control: control, isLit: litControls.contains(control),
-                                   isSelected: selectedControl == control, reduceMotion: reduceMotion,
-                                   onSelect: { onSelect(control) })
-                            .position(point(mm))
+                if let image = host.image {
+                    Image(decorative: image, scale: displayScale)
+                        .frame(width: CGFloat(image.width) / displayScale, height: CGFloat(image.height) / displayScale)
+                        .position(x: size.width / 2, y: size.height / 2)
+                        .allowsHitTesting(false)
+                    ForEach(mouse.controls, id: \.self) { control in
+                        if let anchor = ErgoLayout.controlPoints[control] {
+                            let position = camera.project(anchor.point.doubles, in: size)
+                            let visibility = Self.visibility(of: anchor, camera: camera)
+                            ControlDot(control: control, isLit: litControls.contains(control),
+                                       isSelected: selectedControl == control, reduceMotion: reduceMotion,
+                                       visibility: visibility, onSelect: { onSelect(control) })
+                                .position(position)
+                        }
                     }
                 }
             }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Rectangle())
+            .gesture(turn)
+            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { _ in goHome() })
+            .simultaneousGesture(SpatialTapGesture().onEnded { pick(at: $0.location, in: size) })
+            .task(id: renderKey(size)) { host.request(request(size)) }
+            .onDisappear { reset?.cancel() }
         }
         .accessibilityHidden(true)
     }
 
-    private func outlinePath(_ point: (CGPoint) -> CGPoint) -> Path {
-        let points = Self.outline.map(point)
-        var path = Path()
-        let count = points.count
-        // Rounded corners: curve through the middle of every edge, with each vertex as the control point.
-        path.move(to: mid(points[count - 1], points[0]))
-        for index in 0..<count {
-            path.addQuadCurve(to: mid(points[index], points[(index + 1) % count]), control: points[index])
-        }
-        path.closeSubpath()
-        return path
+    // MARK: Rendering
+
+    private struct RenderKey: Equatable {
+        var size: CGSize
+        var scale: CGFloat
+        var camera: OrbitCamera
+        var lit: Set<Control>
+        var selected: Control?
+        var dark: Bool
+        var contrast: ColorSchemeContrast
+        var epoch: Int
     }
 
-    private func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
-        CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+    private func renderKey(_ size: CGSize) -> RenderKey {
+        RenderKey(size: size, scale: displayScale, camera: camera, lit: isPaused ? [] : litControls, selected: selectedControl,
+                  dark: colorScheme == .dark, contrast: contrast, epoch: host.epoch)
     }
+
+    private func request(_ size: CGSize) -> RenderRequest {
+        RenderRequest(camera: camera, width: max(Int((size.width * displayScale).rounded()), 1),
+                      height: max(Int((size.height * displayScale).rounded()), 1),
+                      lit: isPaused ? [] : litControls, selected: selectedControl,
+                      appearance: colorScheme == .dark ? .dark : .light,
+                      accent: Self.accent(dark: colorScheme == .dark, highContrast: contrast == .increased))
+    }
+
+    /// The accent of the interface, resolved for the appearance the model is drawn in.
+    private static func accent(dark: Bool, highContrast: Bool) -> CGColor {
+        let name: NSAppearance.Name = switch (dark, highContrast) {
+        case (true, true): .accessibilityHighContrastDarkAqua
+        case (true, false): .darkAqua
+        case (false, true): .accessibilityHighContrastAqua
+        case (false, false): .aqua
+        }
+        var resolved = CGColor(gray: 0.5, alpha: 1)
+        NSAppearance(named: name)?.performAsCurrentDrawingAppearance { resolved = NSColor(Color.marble).cgColor }
+        return resolved
+    }
+
+    // MARK: Turning
+
+    private var turn: some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { value in
+                reset?.cancel()
+                let origin = dragOrigin ?? camera
+                dragOrigin = origin
+                var turned = origin
+                turned.drag(dx: Double(value.translation.width), dy: Double(value.translation.height))
+                camera = turned
+            }
+            .onEnded { _ in dragOrigin = nil }
+    }
+
+    /// Back to the starting view: animated, unless Reduce Motion is on.
+    private func goHome() {
+        reset?.cancel()
+        let from = camera, home = OrbitCamera.start
+        guard !reduceMotion else {
+            camera = home
+            return
+        }
+        reset = Task { @MainActor in
+            let steps = 24
+            for step in 1...steps {
+                try? await Task.sleep(for: .milliseconds(14))
+                if Task.isCancelled { return }
+                let t = Double(step) / Double(steps)
+                let eased = 1 - pow(1 - t, 3)
+                camera = from.turning(to: home, progress: eased)
+            }
+            camera = home
+        }
+    }
+
+    // MARK: Picking
+
+    private func pick(at location: CGPoint, in size: CGSize) {
+        if let control = Self.control(at: location, camera: camera, size: size, among: mouse.controls) { onSelect(control) }
+    }
+
+    /// The control whose dot is nearest to a click, if one is close enough.
+    static func control(at location: CGPoint, camera: OrbitCamera, size: CGSize, among controls: [Control]) -> Control? {
+        var best: (control: Control, distance: CGFloat)?
+        for control in controls {
+            guard let anchor = ErgoLayout.controlPoints[control] else { continue }
+            let position = camera.project(anchor.point.doubles, in: size)
+            let distance = hypot(position.x - location.x, position.y - location.y)
+            if distance <= pickRadius, distance < (best?.distance ?? .infinity) { best = (control, distance) }
+        }
+        return best?.control
+    }
+
+    /// 1 when the control faces the camera, fading to a quarter when it turns away.
+    static func visibility(of anchor: (point: Vec3, normal: Vec3), camera: OrbitCamera) -> Double {
+        let facing = camera.facing(normal: anchor.normal.doubles, at: anchor.point.doubles)
+        let t = min(max((facing + 0.15) / 0.5, 0), 1)
+        return 0.25 + 0.75 * t * t * (3 - 2 * t)
+    }
+}
+
+extension SIMD3<Float> {
+    var doubles: SIMD3<Double> { SIMD3<Double>(Double(x), Double(y), Double(z)) }
 }
 
 private struct ControlDot: View {
@@ -70,6 +166,7 @@ private struct ControlDot: View {
     let isLit: Bool
     let isSelected: Bool
     let reduceMotion: Bool
+    let visibility: Double
     let onSelect: () -> Void
 
     var body: some View {
@@ -79,13 +176,14 @@ private struct ControlDot: View {
                     .fill(isLit ? Color.marble : Color(nsColor: .windowBackgroundColor))
                     .overlay(Circle().stroke(isLit || isSelected ? Color.marble : Color.secondary, lineWidth: 1.5))
                     // A lit dot also grows: color is never the only signal.
-                    .frame(width: isLit ? 16 : 10, height: isLit ? 16 : 10)
+                    .frame(width: isLit ? 12 : 7, height: isLit ? 12 : 7)
             }
-            .frame(width: 28, height: 28)
+            .frame(width: 24, height: 24)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .opacity(visibility)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isLit)
-        .anchorPreference(key: ControlAnchors.self, value: .center) { [control: .init(dot: $0)] }
+        .anchorPreference(key: ControlAnchors.self, value: .center) { [control: .init(dot: $0, visibility: visibility)] }
     }
 }
