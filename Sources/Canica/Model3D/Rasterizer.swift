@@ -249,6 +249,7 @@ final class Rasterizer: Sendable {
     /// Draws the mesh into the frame buffer, which it overwrites. `shade` receives a visible point and gives its
     /// colour in linear light, not premultiplied, with an alpha.
     func draw(_ mesh: TriangleMesh, projection: Projection, into frame: FrameBuffer, settings: Settings = Settings(), shade: @escaping Shader) {
+        defer { scratch.finishPicture() }
         let samples = min(max(settings.samples, 1), 4)
         let width = frame.width, height = frame.height
         let sampleWidth = width * samples
@@ -381,6 +382,9 @@ final class Rasterizer: Sendable {
 
     /// Unmaps the scratch memory that is kept between pictures.
     func release() { scratch.release() }
+
+    /// Bytes of scratch memory kept between pictures.
+    var scratchBytes: Int { scratch.idleBytes }
 
     // MARK: Steps
 

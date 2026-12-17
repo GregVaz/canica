@@ -1,6 +1,7 @@
 import CoreGraphics
 import Darwin
 import Dispatch
+import Foundation
 import Synchronization
 
 /// Page-aligned memory straight from the kernel. Unlike malloc, unmapping it gives every page back to
@@ -114,26 +115,50 @@ extension Slab: RandomAccessCollection {
     var endIndex: Int { count }
 }
 
-/// Scratch memory that the bands of one picture borrow and give back, so that no more than one
-/// piece per running thread is ever alive. `release` unmaps what is idle.
+/// Scratch memory that the bands of one picture borrow and give back. What a picture did not use is freed
+/// when it ends, and no more pieces than there are workers are kept, so resizing never piles memory up.
+/// `release` unmaps what is idle.
 final class ScratchPool: Sendable {
-    private let idle = Mutex<[PageMemory]>([])
+    private struct State {
+        var idle: [(piece: PageMemory, picture: Int)] = []
+        var picture = 0
+    }
 
+    private let state = Mutex(State())
+    private static let keptPieces = ProcessInfo.processInfo.activeProcessorCount + 4
+
+    /// The smallest idle piece that is big enough, or a new one.
     func borrow(bytes: Int) -> PageMemory? {
-        let reused = idle.withLock { pieces -> PageMemory? in
-            guard let index = pieces.firstIndex(where: { $0.byteCount >= bytes }) else { return nil }
-            return pieces.remove(at: index)
+        let reused = state.withLock { state -> PageMemory? in
+            let fitting = state.idle.indices.filter { state.idle[$0].piece.byteCount >= bytes }
+            guard let index = fitting.min(by: { state.idle[$0].piece.byteCount < state.idle[$1].piece.byteCount }) else { return nil }
+            return state.idle.remove(at: index).piece
         }
         return reused ?? PageMemory(bytes: bytes)
     }
 
     func giveBack(_ piece: PageMemory) {
-        idle.withLock { $0.append(piece) }
+        state.withLock { $0.idle.append((piece, $0.picture)) }
+    }
+
+    /// Frees the idle pieces that this picture did not use, and the smallest ones beyond the limit.
+    func finishPicture() {
+        state.withLock { state in
+            state.idle.removeAll { $0.picture != state.picture }
+            if state.idle.count > Self.keptPieces {
+                state.idle.sort { $0.piece.byteCount > $1.piece.byteCount }
+                state.idle.removeLast(state.idle.count - Self.keptPieces)
+            }
+            state.picture += 1
+        }
     }
 
     func release() {
-        idle.withLock { $0.removeAll() }
+        state.withLock { $0.idle.removeAll() }
     }
+
+    var idleBytes: Int { state.withLock { $0.idle.reduce(0) { $0 + $1.piece.byteCount } } }
+    var idleCount: Int { state.withLock { $0.idle.count } }
 }
 
 /// The finished picture: premultiplied BGRA, 8 bits per channel, in page memory. The `CGImage` made
