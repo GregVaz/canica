@@ -36,12 +36,12 @@ A light macOS app that remaps the extra buttons of its author's two Logitech mic
 
 ## Decisions
 
-- **Platform:** macOS 15 or later, because RealityKit's SwiftUI view starts there. Built with Swift Package Manager; Xcode is not required.
+- **Platform:** macOS 15 or later, because the `Mutex` of the Synchronization module starts there. Nothing else needs it: the 3D view uses no system 3D framework. Built with Swift Package Manager; Xcode is not required.
 - **Events:** one `CGEventTap` that receives only "other" mouse buttons and the scroll wheel. Pointer movement and keyboard events are never requested.
 - **Trackpad:** continuous scroll events come from trackpads and the Magic Mouse, and always pass through.
 - **Connection:** Canica acts only while a supported mouse is connected. macOS events do not identify their device, so another mouse's buttons are also affected during that time.
 - **Wheel tilt:** the mouse repeats the event while the wheel is held. Volume actions repeat; every other action runs once per tilt.
-- **3D:** a model generated in code and shown with RealityKit. It is stylized but keeps the real position of each control.
+- **3D:** a model generated in code and drawn by a small software rasterizer of our own, on the CPU. It is stylized but keeps the real position of each control. RealityKit showed the same model with 470 MB in use while open and 280 MB after closing the window; the rasterizer needs about 50 MB above the app's start while open and about 5 MB after closing, and draws a drag frame in 12 ms. Its frame buffers and the mesh live in page memory, so closing the window returns them to the system.
 - **Storage:** one JSON file in `~/Library/Application Support/Canica/`.
 - **Language:** the interface is in English and Spanish. Code and documentation are in English.
 

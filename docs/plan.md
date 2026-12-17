@@ -6,7 +6,7 @@
 
 **Architecture:** `CanicaCore` is a library with every decision and no system access, so it can be tested. The `Canica` executable connects it to macOS: event tap, device detection, actions and SwiftUI. A script turns the executable into `dist/Canica.app`.
 
-**Tech stack:** Swift 6, Swift Package Manager, Swift Testing, SwiftUI, AppKit, CoreGraphics, IOKit, RealityKit.
+**Tech stack:** Swift 6, Swift Package Manager, Swift Testing, SwiftUI, AppKit, CoreGraphics, IOKit. The 3D model is drawn by our own CPU rasterizer.
 
 **Spec:** [design.md](design.md)
 
@@ -45,7 +45,8 @@
 | `Sources/Canica/AppModel.swift` | State shared with the interface |
 | `Sources/Canica/CanicaApp.swift` | Entry point, menu bar item and window |
 | `Sources/Canica/Views/*.swift` | Window content, labels, action picker, shortcut recorder |
-| `Sources/Canica/Views/MouseModelView.swift` | The 3D model |
+| `Sources/Canica/Views/MouseStage.swift` | The 3D picture, its labels and dragging |
+| `Sources/Canica/Model3D/*.swift` | Model generation (distance fields, surface nets), rasterizer, shading and materials, renderer |
 | `Resources/{en,es}.lproj/Localizable.strings`, `Resources/Info.plist` | Text and bundle information |
 | `scripts/build-app.sh` | Builds and signs `dist/Canica.app` |
 | `.github/workflows/ci.yml` | Builds and tests on macOS |
@@ -189,9 +190,10 @@ struct ActionRunner { func run(_ action: Action) }
 
 ## Task 4: 3D model
 
-- [ ] Generate the MX Ergo body, ball, wheel and buttons in code. Each control is its own entity, so it can light up and be clicked.
+- [ ] Generate the MX Ergo body, ball, wheel and buttons in code. Each control is its own set of triangles with its own material, so it can light up and be clicked (hit testing is done on the projected shapes).
 - [ ] Add `OrbitCamera.project(_ point: SIMD3<Double>, in size: CGSize) -> CGPoint` to the core, with tests. Project each control's position to the view with it, and draw a line from it to its label.
 - [ ] Drag turns the model within the limits of `OrbitCamera`. Reduce Motion turns off the light animation.
+- [ ] Draw with our own CPU rasterizer (banded visibility buffer, supersampling in linear light), not RealityKit: it measured 470 MB open and 280 MB after closing, against about 50 MB and 5 MB. Frame buffers and the mesh are page memory, released when the window closes.
 - [ ] Render to an image and compare it with the real mouse before accepting it.
 - [ ] Commit: `feat(app): show the MX Ergo in 3D`.
 
