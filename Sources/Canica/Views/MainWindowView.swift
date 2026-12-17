@@ -55,6 +55,10 @@ struct MainWindowView: View {
                         .frame(width: 8, height: 8)
                         .accessibilityHidden(true)
                     connectionText.font(.callout).foregroundStyle(.secondary)
+                    if model.isPaused {
+                        Text(verbatim: "·").foregroundStyle(.secondary)
+                        Text("Paused").font(.callout.weight(.semibold))
+                    }
                 }
             }
             Spacer()
@@ -93,7 +97,7 @@ struct MainWindowView: View {
             }
         }
         .frame(width: Self.columnWidth)
-        .opacity(model.isPaused ? 0.5 : 1)
+        .opacity(model.isPaused ? 0.6 : 1)
     }
 
     private func label(_ control: Control, side: ControlLabel.Side) -> some View {
@@ -126,7 +130,7 @@ struct MainWindowView: View {
                         path.addLine(to: dot)
                     }
                     .stroke(isLit ? Color.marble : Color.secondary.opacity(0.55), lineWidth: isLit ? 2 : 1)
-                    .opacity(model.isPaused ? 0.5 : 1)
+                    .opacity(model.isPaused ? 0.6 : 1)
                 }
             }
         }

@@ -31,7 +31,7 @@ struct ActionPicker: View {
                         Text(LocalizedStringKey(title))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
+                            .padding(.leading, 26)
                             .padding(.vertical, 3)
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -45,7 +45,7 @@ struct ActionPicker: View {
             .padding(6)
         }
         .frame(width: 240)
-        .frame(maxHeight: 380)
+        .frame(maxHeight: 480)
     }
 
     @ViewBuilder private var shortcutRow: some View {
@@ -55,8 +55,9 @@ struct ActionPicker: View {
         Button { isRecording = true } label: {
             Text("Keyboard shortcut…")
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.leading, 26)
+                .padding(.trailing, 6)
+                .padding(.vertical, 4)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PickerRowStyle())
@@ -75,7 +76,7 @@ struct ActionPicker: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(PickerRowStyle())
