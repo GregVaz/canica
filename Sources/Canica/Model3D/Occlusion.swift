@@ -1,14 +1,12 @@
 import simd
 
 /// How closed in each vertex of a mesh is, read from a distance field of what surrounds it: darker in
-/// the socket of the ball, in the slot of the wheel and in the seams between parts.
+/// the socket of the ball and in the slot of the wheel.
 enum Occlusion {
     typealias Probes = [(height: Float, weight: Float)]
 
-    /// Heights along the normal, in millimetres, and how much each one counts. Wide: sockets and slots.
+    /// Heights along the normal, in millimetres, and how much each one counts.
     static let broad: Probes = [(0.9, 1), (2.4, 0.8), (5.5, 0.6)]
-    /// Narrow: the thin groove around a plate that stands on the body.
-    static let seam: Probes = [(0.5, 1), (1.2, 0.8), (2.5, 0.5)]
 
     /// 1 for a vertex with open space above it, towards 0 where the field comes close to it. Vertices
     /// for which `applies` is false are not measured and stay at 1.

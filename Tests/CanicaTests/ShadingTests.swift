@@ -108,7 +108,7 @@ import Testing
         let table = materials.table(lit: [.back], selected: .forward)
         #expect(table[Int(ErgoPart.backKey.materialIndex)].emission == lit.emission)
         #expect(table[Int(ErgoPart.forwardKey.materialIndex)].emission == selected.emission)
-        #expect(table[Int(ErgoPart.leftPlate.materialIndex)].emission == .zero)
+        #expect(table[Int(ErgoPart.body.materialIndex)].emission == .zero)
     }
 
     @Test func theBodyIsLighterInTheDarkAppearanceSoThatItsFormShows() {

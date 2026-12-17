@@ -93,20 +93,11 @@ struct TriangleMesh: Sendable {
         self.init(parts: [Part(positions: positions, normals: normals, occlusion: occlusion, indices: indices, materials: materials)])
     }
 
-    /// This mesh followed by another.
-    func appending(_ other: TriangleMesh) -> TriangleMesh {
-        TriangleMesh(joining: [self, other])
-    }
-
     /// Memory taken, in bytes.
     var byteCount: Int {
         positions.count * MemoryLayout<Vec3>.stride + normals.count * MemoryLayout<Vec3>.stride + occlusion.count * 4
             + indices.count * 4 + materials.count
     }
-}
-
-extension MeshData {
-    func triangles(material: UInt8) -> TriangleMesh { TriangleMesh(parts: [TriangleMesh.Part(self, material: material)]) }
 }
 
 /// A pinhole camera: `focal` is the number of pixels per unit at depth 1, and `centre` the pixel the

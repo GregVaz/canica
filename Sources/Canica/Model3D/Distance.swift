@@ -42,22 +42,15 @@ enum SDF {
     // MARK: Combination
 
     static func union(_ a: @escaping Field, _ b: @escaping Field) -> Field { { min(a($0), b($0)) } }
-    static func intersection(_ a: @escaping Field, _ b: @escaping Field) -> Field { { max(a($0), b($0)) } }
     static func subtract(_ a: @escaping Field, _ b: @escaping Field) -> Field { { max(a($0), -b($0)) } }
 
     static func smoothUnion(_ a: @escaping Field, _ b: @escaping Field, k: Float) -> Field {
         { smoothMin(a($0), b($0), k) }
     }
 
-    static func smoothIntersection(_ a: @escaping Field, _ b: @escaping Field, k: Float) -> Field {
-        { smoothMax(a($0), b($0), k) }
-    }
-
     static func smoothSubtract(_ a: @escaping Field, _ b: @escaping Field, k: Float) -> Field {
         { smoothMax(a($0), -b($0), k) }
     }
-
-    static func offset(_ field: @escaping Field, by amount: Float) -> Field { { field($0) - amount } }
 
     // MARK: Smooth blends
 
@@ -69,11 +62,6 @@ enum SDF {
 
     static func smoothMax(_ a: Float, _ b: Float, _ k: Float) -> Float {
         -smoothMin(-a, -b, k)
-    }
-
-    static func smoothStep(_ low: Float, _ high: Float, _ x: Float) -> Float {
-        let t = min(max((x - low) / (high - low), 0), 1)
-        return t * t * (3 - 2 * t)
     }
 
     // MARK: Gradient

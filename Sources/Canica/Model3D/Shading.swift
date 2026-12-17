@@ -17,7 +17,7 @@ struct SurfaceMaterial: Sendable {
     var emission = SIMD3<Float>.zero
     /// How much the occlusion baked into the vertices darkens the surface, 0 to 1.
     var occlusion: Float = 1
-    /// Darkened close to the plates and keys that stand on it.
+    /// Drawn with the hairlines between the plates.
     var seams = false
 }
 
@@ -60,7 +60,7 @@ struct Lighting: Sendable {
 
 enum Shading {
     /// The shader of one picture. It reads the interpolated surface at a fragment and lights it.
-    static func shader(mesh: TriangleMesh, materials: [SurfaceMaterial], lighting: Lighting, seams: Grid2D?, focal: Float) -> Rasterizer.Shader {
+    static func shader(mesh: TriangleMesh, materials: [SurfaceMaterial], lighting: Lighting, seams: Seams?, focal: Float) -> Rasterizer.Shader {
         { fragment in
             let i = fragment.triangle * 3
             let i0 = Int(mesh.indices[i]), i1 = Int(mesh.indices[i + 1]), i2 = Int(mesh.indices[i + 2])
@@ -72,6 +72,12 @@ enum Shading {
 
             var normal = mesh.normals[i0] * b0 + mesh.normals[i1] * b1 + mesh.normals[i2] * b2
             normal = simd_normalize(normal)
+            var groove = 0 as Float
+            if material.seams, let seams {
+                let found = seams.groove(at: point, upness: normal.y)
+                groove = found.darkness
+                normal = simd_normalize(normal + found.pull * 0.5)
+            }
             let view = simd_normalize(lighting.eye - point)
             // Interpolated normals can turn slightly away at the rim of a curved surface: keep them usable.
             var nv = simd_dot(normal, view)
@@ -84,14 +90,9 @@ enum Shading {
                 occlusion = mesh.occlusion[i0] * b0 + mesh.occlusion[i1] * b1 + mesh.occlusion[i2] * b2
             }
             let footprint = 1 / (fragment.inverseDepth * focal)
-            var colour = shade(material, point: point, normal: normal, view: view, nv: nv, occlusion: occlusion,
+            let colour = shade(material, point: point, normal: normal, view: view, nv: nv, occlusion: occlusion,
                                footprint: footprint, lighting)
-            if material.seams, let seams {
-                // A groove a millimetre wide along the edge of every plate.
-                let groove = smoothStep(0, 0.9, seams.value(at: Vec2(point.x, point.z)))
-                colour *= 0.3 + 0.7 * groove
-            }
-            return SIMD4(colour, 1)
+            return SIMD4(colour * (1 - 0.8 * groove), 1)
         }
     }
 

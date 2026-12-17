@@ -14,7 +14,7 @@ enum ErgoGeometry {
         guard finished, !isCancelled() else { return nil }
         let ordered = ErgoPart.allCases.compactMap { made[$0] } + [TriangleMesh(parts: [desk()])]
         let mesh = TriangleMesh(joining: ordered)
-        return ModelScene(mesh: mesh, seams: seamGrid(), heights: Dictionary(uniqueKeysWithValues: Control.allCases.map {
+        return ModelScene(mesh: mesh, seams: Seams(), heights: Dictionary(uniqueKeysWithValues: Control.allCases.map {
             ($0, HeightMap(mesh: mesh, excluding: Set($0.litParts.map(\.materialIndex))))
         }))
     }
@@ -25,18 +25,14 @@ enum ErgoGeometry {
     static func build(voxel: Float, isCancelled: @escaping @Sendable () -> Bool = { false }, _ deliver: (ErgoPart, MeshData) -> Void) -> Bool {
         let shape = ErgoShape()
         let body = shape.body()
-        // The plates and the keys lie on the body as it is without the gap around the plates.
-        let surface = shape.body(carvingGaps: false)
         let jobs: [(ErgoPart, @Sendable () -> MeshData)] = [
             (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel, normalStep: 0.5, isCancelled: isCancelled) }),
-            (.leftPlate, { shell(shape, surface, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7, isCancelled: isCancelled) }),
-            (.rightPlate, { shell(shape, surface, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7, isCancelled: isCancelled) }),
-            (.forwardKey, { shell(shape, surface, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
-            (.backKey, { shell(shape, surface, ErgoLayout.backKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
-            (.precisionKey, { shell(shape, surface, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
-            (.easySwitchKey, { shell(shape, surface, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
-            (.tiltLeftMark, { shell(shape, surface, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
-            (.tiltRightMark, { shell(shape, surface, ErgoLayout.tiltRightMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
+            (.forwardKey, { shell(shape, body, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.backKey, { shell(shape, body, ErgoLayout.backKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.precisionKey, { shell(shape, body, ErgoLayout.precisionKey, lift: 0.7, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.easySwitchKey, { shell(shape, body, ErgoLayout.easySwitchKey, lift: 1.0, voxel: voxel * 0.5, followsSurface: true, isCancelled: isCancelled) }),
+            (.tiltLeftMark, { shell(shape, body, ErgoLayout.tiltLeftMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
+            (.tiltRightMark, { shell(shape, body, ErgoLayout.tiltRightMark, lift: 0.9, voxel: voxel * 0.35, followsSurface: true, isCancelled: isCancelled) }),
             (.wheelLeft, { Wheel.rubber(side: -1) }),
             (.wheelRight, { Wheel.rubber(side: 1) }),
             (.rimLeft, { Wheel.rim(side: -1) }),
@@ -52,27 +48,6 @@ enum ErgoGeometry {
             deliver(part, mesh)
         }
         return !isCancelled()
-    }
-
-    /// The plates and keys that stand on the body.
-    private static let seamRegions = [
-        ErgoLayout.leftPlate, ErgoLayout.rightPlate, ErgoLayout.forwardKey, ErgoLayout.backKey,
-        ErgoLayout.precisionKey, ErgoLayout.easySwitchKey,
-    ]
-
-    /// Distance, in the top view, from every plate and key: the shading darkens the body close to it, as a groove.
-    /// Read from a grid, the groove stays crisp however coarse the mesh of the body is.
-    static func seamGrid() -> Grid2D {
-        // Only a thin band around each region matters, so the polygons are only walked near them.
-        let reach: Float = 1.5
-        let regions = seamRegions.map { ($0.field, $0.padded(by: reach)) }
-        return Grid2D(minimum: Vec2(-48, -16), maximum: Vec2(32, 88), step: 0.25) { p in
-            var distance = reach
-            for (field, box) in regions where p.x >= box.lower.x && p.x <= box.upper.x && p.y >= box.lower.y && p.y <= box.upper.y {
-                distance = min(distance, field(p))
-            }
-            return distance
-        }
     }
 
     /// A flat square just under the mouse, only there to carry the shadow.
@@ -109,12 +84,6 @@ enum ErgoGeometry {
 
 /// Where things are on the mouse, in millimetres.
 enum ErgoLayout {
-    static let leftPlate = Region(
-        polygon: [Vec2(-24, -12), Vec2(-0.3, -12), Vec2(-0.3, 33), Vec2(-3.2, 39), Vec2(-3.2, 58), Vec2(-24, 54)],
-        rounding: 1.6, lowest: 21)
-    static let rightPlate = Region(
-        polygon: [Vec2(0.3, -12), Vec2(24, -12), Vec2(24, 54), Vec2(3.2, 58), Vec2(3.2, 39), Vec2(0.3, 33)],
-        rounding: 1.6, lowest: 21)
     static let forwardKey = Region(center: Vec2(-28, 15), size: Vec2(5, 12), angle: 0, rounding: 1.2)
     static let backKey = Region(center: Vec2(-28, 32), size: Vec2(5, 12), angle: 0, rounding: 1.2)
     static let precisionKey = Region(center: Vec2(-33, 71), size: Vec2(4, 15), angle: -0.3, rounding: 1.5)

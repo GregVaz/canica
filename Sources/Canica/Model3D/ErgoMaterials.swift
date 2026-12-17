@@ -40,8 +40,6 @@ struct ErgoMaterials: Sendable {
             var body = graphite(0.085, roughness: 0.5, specular: 0.8)
             body.seams = true
             return body
-        case .leftPlate, .rightPlate:
-            return graphite(0.14, roughness: 0.46, specular: 0.55)
         case .precisionKey, .easySwitchKey:
             return graphite(0.20, roughness: 0.4, specular: 0.6)
         case .forwardKey, .backKey, .tiltLeftMark, .tiltRightMark, .wheelLeft, .wheelRight, .rimLeft, .rimRight:

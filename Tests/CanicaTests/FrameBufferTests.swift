@@ -40,7 +40,7 @@ import Testing
                              indices: [0, 1, 2], materials: [3])
         let b = TriangleMesh(positions: [Vec3(0, 0, 1), Vec3(1, 0, 1), Vec3(0, 1, 1)], normals: [Vec3](repeating: Vec3(0, 0, 1), count: 3),
                              occlusion: [0.5, 0.5, 0.5], indices: [0, 2, 1], materials: [5])
-        let joined = a.appending(b)
+        let joined = TriangleMesh(joining: [a, b])
         #expect(Array(joined.indices) == [0, 1, 2, 3, 5, 4])
         #expect(Array(joined.materials) == [3, 5])
         #expect(Array(joined.occlusion) == [1, 1, 1, 0.5, 0.5, 0.5])

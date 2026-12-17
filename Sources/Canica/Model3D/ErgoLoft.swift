@@ -27,7 +27,7 @@ enum ErgoSilhouettes {
 /// at every z to fill the width the top view allows and the height the side view allows. So the top and the side
 /// are right by construction, and the corners between the views are as round as the front silhouette is.
 struct Loft: Sendable {
-    /// The sharp left edge of the click plates, where the wall below them begins.
+    /// The left edge of the top, where the wall below it begins.
     static let plateEdge: Float = -26
     /// The same edge in the front silhouette.
     private static let sectionEdge: Float = -27
@@ -87,7 +87,7 @@ struct Loft: Sendable {
             let profileDistance = profile.value(at: Vec2(p.z, p.y))
             let (xl, xr) = edges(at: p.z)
             let (low, high) = heights(at: p.z)
-            // The wall under the left edge of the plates keeps its place; what is right of it fills the rest of the width.
+            // The wall under the left edge of the top keeps its place; what is right of it fills the rest of the width.
             let edge = max(xl, Loft.plateEdge)
             let box = sectionBox
             let leftScale = max(edge - xl, 0.5) / wallWidth

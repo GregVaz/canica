@@ -36,7 +36,7 @@ import Testing
 
     @Test func theBoxAroundTheMouseHasTheSizeOfTheRealOne() {
         // Logitech: 99.8 wide, 132.5 long. The traced side silhouette is 55 high (51.4 on the data sheet, which leaves out the wheel).
-        let box = bounds(of: [.body, .leftPlate, .rightPlate])
+        let box = bounds(of: [.body])
         #expect(abs((box.high.x - box.low.x) - 99.8) < 2, "width \(box.high.x - box.low.x)")
         #expect(abs((box.high.z - box.low.z) - 132.5) < 2, "length \(box.high.z - box.low.z)")
         #expect(abs((box.high.y - box.low.y) - 55) < 2, "height \(box.high.y - box.low.y)")
@@ -105,7 +105,7 @@ import Testing
     @Test func theWheelRisesAboutFourMillimetresAboveThePlates() {
         let shape = ErgoShape()
         let top = ErgoShape.wheelCenter.y + ErgoShape.wheelRadius
-        let body = shape.body(carvingGaps: false)
+        let body = shape.body()
         let plates = max(shape.surface(x: -8, z: 25, in: body).point.y, shape.surface(x: 8, z: 25, in: body).point.y)
         #expect(top - plates > 2 && top - plates < 6, "wheel top \(top), plates \(plates)")
     }
@@ -154,7 +154,7 @@ import Testing
 
     @Test func theSolidPartsHaveNoHoles() {
         // Every edge of a closed surface belongs to two triangles.
-        for part in [ErgoPart.body, .leftPlate, .rightPlate, .forwardKey, .backKey, .precisionKey, .easySwitchKey] {
+        for part in [ErgoPart.body, .forwardKey, .backKey, .precisionKey, .easySwitchKey] {
             guard let mesh = Self.meshes[part] else { continue }
             var counts: [UInt64: Int] = [:]
             var index = 0

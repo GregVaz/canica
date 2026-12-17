@@ -61,15 +61,6 @@ import Testing
         #expect(extents.right.value(at: 5) == 7)
     }
 
-    @Test func profileThroughPointsNeverOvershootsThem() {
-        let profile = Profile(through: [(0, 0), (1, 10), (2, 10), (3, 0)], step: 0.05)
-        for index in 0...60 {
-            let value = profile.value(at: Float(index) * 0.05)
-            #expect(value >= -1e-4 && value <= 10 + 1e-4)
-        }
-        #expect(abs(profile.value(at: 1) - 10) < 1e-3)
-    }
-
     @Test func gridMatchesTheFunctionItSamples() {
         let grid = Grid2D(minimum: Vec2(-10, -10), maximum: Vec2(10, 10), step: 0.5) { simd_length($0) - 4 }
         #expect(abs(grid.value(at: Vec2(6, 0)) - 2) < 0.02)

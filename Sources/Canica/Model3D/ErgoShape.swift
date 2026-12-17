@@ -2,7 +2,7 @@ import simd
 
 /// The parts of the model that get their own mesh and material.
 enum ErgoPart: Hashable, CaseIterable, Sendable {
-    case body, leftPlate, rightPlate
+    case body
     case forwardKey, backKey, precisionKey, easySwitchKey
     case tiltLeftMark, tiltRightMark
     case wheelLeft, wheelRight, rimLeft, rimRight
@@ -19,26 +19,11 @@ struct ErgoShape: Sendable {
     static let wheelRadius: Float = 12
 
     private let loft = Loft()
-    /// Distance, in the top view, to the nearest click plate.
-    private let plateDistance: Grid2D
-
-    init() {
-        // Only what lies within a couple of millimetres of a plate matters, so the polygons are walked only there.
-        let plates = [ErgoLayout.leftPlate, ErgoLayout.rightPlate].map { ($0.field, $0.padded(by: 3)) }
-        plateDistance = Grid2D(minimum: Vec2(-45, -20), maximum: Vec2(45, 70), step: 0.25) { p in
-            var nearest: Float = 10
-            for (field, box) in plates where p.x >= box.lower.x && p.x <= box.upper.x && p.y >= box.lower.y && p.y <= box.upper.y {
-                nearest = min(nearest, field(p))
-            }
-            return nearest
-        }
-    }
 
     // MARK: Body
 
-    /// The solid body, with the ball socket and the wheel slot cut out. With `carvingGaps`, also the dark gap around the
-    /// click plates; without, the surface the plates and the keys lie on.
-    func body(carvingGaps: Bool = true) -> Field {
+    /// The solid body, with the ball socket and the wheel slot cut out. It is also the surface the keys lie on.
+    func body() -> Field {
         let base = loft.field()
         // A round pocket a little wider than the ball, with a narrower opening, so a lip covers its equator.
         let pocket = SDF.sphere(center: Self.ballCenter, radius: Self.ballRadius + 1.2)
@@ -55,21 +40,7 @@ struct ErgoShape: Sendable {
         // The thumb rests behind the ball, where the left flank is scooped out below a crest line.
         let scoop = SDF.ellipsoid(center: Vec3(-56, 9, 98), radii: Vec3(26, 21, 25))
         let whole = SDF.smoothSubtract(SDF.smoothUnion(base, ring, k: 7), scoop, k: 7)
-        let plates = plateDistance
-        let solid: Field
-        if carvingGaps {
-            solid = { p in
-                let d = whole(p)
-                let near = plates.value(at: Vec2(p.x, p.z))
-                guard near < 2, d > -4 else { return d }
-                // The plates sit in a shallow pocket a little wider than they are: a thin dark gap shows around them.
-                let carve = max(near - 1.3, -2.8 - d)
-                return SDF.smoothMax(d, -carve, 0.4)
-            }
-        } else {
-            solid = whole
-        }
-        return SDF.smoothSubtract(SDF.smoothSubtract(solid, SDF.union(pocket, opening), k: 1.5), slot, k: 0.6)
+        return SDF.smoothSubtract(SDF.smoothSubtract(whole, SDF.union(pocket, opening), k: 1.5), slot, k: 0.6)
     }
 
     /// A cylinder around an axis along x, with rounded edges.
@@ -147,9 +118,6 @@ struct Region: Sendable {
         self.lower = lower
         self.upper = upper
     }
-
-    /// The box of the region, grown by a margin on every side.
-    func padded(by margin: Float) -> (lower: Vec2, upper: Vec2) { (lower - margin, upper + margin) }
 
     /// Replaces every corner with an arc.
     static func rounded(_ corners: [Vec2], radius: Float) -> [Vec2] {

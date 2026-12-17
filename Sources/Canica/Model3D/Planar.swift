@@ -80,46 +80,6 @@ struct Profile: Sendable {
         self.values = values
     }
 
-    /// A smooth curve through (position, value) pairs, resampled at a fixed step.
-    init(through pairs: [(Float, Float)], step: Float = 0.5) {
-        let lower = pairs[0].0, upper = pairs[pairs.count - 1].0
-        var samples: [Float] = []
-        var position = lower
-        while position <= upper + 0.001 {
-            samples.append(Self.interpolate(pairs, at: position))
-            position += step
-        }
-        self.init(start: lower, step: step, values: samples)
-    }
-
-    /// Monotone cubic (Fritsch-Carlson) so that the curve never overshoots the measured points.
-    private static func interpolate(_ pairs: [(Float, Float)], at x: Float) -> Float {
-        let count = pairs.count
-        var slopes = (0..<count - 1).map { (pairs[$0 + 1].1 - pairs[$0].1) / (pairs[$0 + 1].0 - pairs[$0].0) }
-        var tangents = [Float](repeating: 0, count: count)
-        tangents[0] = slopes[0]
-        tangents[count - 1] = slopes[count - 2]
-        for index in 1..<count - 1 {
-            tangents[index] = slopes[index - 1] * slopes[index] <= 0 ? 0 : (slopes[index - 1] + slopes[index]) / 2
-        }
-        for index in 0..<count - 1 where slopes[index] != 0 {
-            let a = tangents[index] / slopes[index], b = tangents[index + 1] / slopes[index]
-            let scale = a * a + b * b
-            if scale > 9 {
-                tangents[index] = 3 * a / scale.squareRoot() * slopes[index]
-                tangents[index + 1] = 3 * b / scale.squareRoot() * slopes[index]
-            }
-        }
-        slopes.removeAll()
-        var segment = 0
-        while segment < count - 2, x > pairs[segment + 1].0 { segment += 1 }
-        let x0 = pairs[segment].0, x1 = pairs[segment + 1].0
-        let h = x1 - x0, t = min(max((x - x0) / h, 0), 1)
-        let t2 = t * t, t3 = t2 * t
-        return (2 * t3 - 3 * t2 + 1) * pairs[segment].1 + (t3 - 2 * t2 + t) * h * tangents[segment]
-            + (-2 * t3 + 3 * t2) * pairs[segment + 1].1 + (t3 - t2) * h * tangents[segment + 1]
-    }
-
     /// A blurred copy: three passes of a moving average, about `sigma` wide.
     func smoothed(sigma: Float) -> Profile {
         let radius = max(Int((sigma / step).rounded()), 1)
