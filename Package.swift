@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .target(name: "CanicaCore"),
+        .executableTarget(name: "Canica", dependencies: ["CanicaCore"]),
         .testTarget(name: "CanicaCoreTests", dependencies: ["CanicaCore"]),
+        .testTarget(name: "CanicaTests", dependencies: ["Canica", "CanicaCore"]),
     ]
 )
