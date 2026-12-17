@@ -115,8 +115,7 @@ struct MainWindowView: View {
                 set: { if !$0, model.selectedControl == control { model.selectedControl = nil } }),
             picker: {
                 ActionPicker(control: control, current: model.action(for: control),
-                             onChoose: { model.assign($0, to: control); model.selectedControl = nil },
-                             onDismiss: { model.selectedControl = nil })
+                             onChoose: { model.assign($0, to: control); model.selectedControl = nil })
             })
     }
 

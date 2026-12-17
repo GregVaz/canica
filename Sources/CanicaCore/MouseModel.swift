@@ -14,8 +14,4 @@ public struct MouseModel: Identifiable, Equatable, Sendable {
     )
 
     public static let all: [MouseModel] = [.mxErgo]
-
-    public static func matching(vendorID: Int, productID: Int) -> MouseModel? {
-        all.first { $0.vendorID == vendorID && $0.productIDs.contains(productID) }
-    }
 }

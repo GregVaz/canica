@@ -7,7 +7,4 @@ struct ModelScene: Sendable {
     var seams: Seams?
     /// What stands in the way of a line of sight to each control; a control without one is treated as in view.
     var heights: [Control: HeightMap] = [:]
-
-    /// Memory taken, in bytes.
-    var byteCount: Int { mesh.byteCount + (seams?.byteCount ?? 0) }
 }

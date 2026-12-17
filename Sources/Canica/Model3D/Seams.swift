@@ -48,8 +48,6 @@ struct Seams: Sendable {
         return simd_length(p - (a + edge * t))
     }
 
-    var byteCount: Int { distance.values.count * MemoryLayout<Float>.stride }
-
     /// The groove at a point of the surface whose normal points up by `upness` (the y of the unit normal).
     func groove(at point: Vec3, upness: Float) -> Groove {
         let q = Vec2(point.x, point.z)

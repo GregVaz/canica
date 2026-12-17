@@ -178,9 +178,6 @@ final class FrameBuffer: Sendable {
         pixels = memory.slab(of: UInt32.self, count: width * height)
     }
 
-    /// The pixel at a position, as 0xAARRGGBB.
-    func pixel(_ x: Int, _ y: Int) -> UInt32 { pixels[y * width + x] }
-
     func makeImage() -> CGImage? {
         let owner = Unmanaged.passRetained(memory)
         guard let provider = CGDataProvider(dataInfo: owner.toOpaque(), data: memory.base, size: width * height * 4,

@@ -60,11 +60,6 @@ public struct OrbitCamera: Equatable, Sendable {
         min(Double(size.width) / Double(fitSize.width), Double(size.height) / Double(fitSize.height))
     }
 
-    /// The vertical field of view that gives `pixelsPerMillimetre` for a view of this size, in radians.
-    public static func verticalFieldOfView(in size: CGSize) -> Double {
-        2 * atan(Double(size.height) / 2 / (pixelsPerMillimetre(in: size) * distance))
-    }
-
     /// Where a point of the model lands in a view of this size, with the origin at the top left.
     public func project(_ point: SIMD3<Double>, in size: CGSize) -> CGPoint {
         let basis = basis

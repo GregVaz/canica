@@ -10,6 +10,11 @@ extension ErgoGeometry {
     }
 }
 
+extension FrameBuffer {
+    /// The pixel at a position, as 0xAARRGGBB.
+    func pixel(_ x: Int, _ y: Int) -> UInt32 { pixels[y * width + x] }
+}
+
 /// Holds whoever waits on it until the test opens it.
 final class Gate: Sendable {
     private let state = Mutex<(isOpen: Bool, waiters: [CheckedContinuation<Void, Never>])>((false, []))

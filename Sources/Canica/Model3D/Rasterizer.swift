@@ -92,12 +92,6 @@ struct TriangleMesh: Sendable {
     init(positions: [Vec3], normals: [Vec3], occlusion: [Float] = [], indices: [UInt32], materials: [UInt8]) {
         self.init(parts: [Part(positions: positions, normals: normals, occlusion: occlusion, indices: indices, materials: materials)])
     }
-
-    /// Memory taken, in bytes.
-    var byteCount: Int {
-        positions.count * MemoryLayout<Vec3>.stride + normals.count * MemoryLayout<Vec3>.stride + occlusion.count * 4
-            + indices.count * 4 + materials.count
-    }
 }
 
 /// A pinhole camera: `focal` is the number of pixels per unit at depth 1, and `centre` the pixel the

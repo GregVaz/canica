@@ -48,17 +48,12 @@ struct RenderRequest: Equatable {
     /// Frees the memory kept between pictures: the next picture asks for it again.
     func releaseTexture() { engine.release() }
 
-    /// Size in bytes of the mesh.
-    var meshBytes: Int { engine.meshBytes }
-
     /// The part that does the drawing, off the main actor. Pictures are drawn one at a time.
     private final class Engine: Sendable {
         let scene: ModelScene
         let rasterizer = Rasterizer()
 
         init(scene: ModelScene) { self.scene = scene }
-
-        var meshBytes: Int { scene.byteCount }
 
         func release() { rasterizer.release() }
 

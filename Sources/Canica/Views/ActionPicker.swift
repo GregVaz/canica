@@ -6,16 +6,13 @@ struct ActionPicker: View {
     let control: Control
     let current: Action
     let onChoose: (Action) -> Void
-    let onDismiss: () -> Void
-    /// Opens straight into the recorder. For tests and renders.
-    var startsRecording = false
 
     @ViewState private var isRecording = false
 
     var body: some View {
         Group {
-            if isRecording || startsRecording {
-                ShortcutRecorder(onRecord: { onChoose(.shortcut($0)) }, onCancel: { isRecording = false; if startsRecording { onDismiss() } })
+            if isRecording {
+                ShortcutRecorder(onRecord: { onChoose(.shortcut($0)) }, onCancel: { isRecording = false })
             } else {
                 list
             }

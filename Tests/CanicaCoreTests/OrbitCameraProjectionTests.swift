@@ -75,10 +75,4 @@ import Testing
         let end = far.turning(to: .start, progress: 1)
         #expect(abs(end.yaw - (far.yaw + 0.2)) < 1e-9 && end.pitch == OrbitCamera.start.pitch)
     }
-
-    @Test func theFieldOfViewMatchesTheScale() {
-        let fov = OrbitCamera.verticalFieldOfView(in: size)
-        let reach = tan(fov / 2) * OrbitCamera.distance
-        #expect(abs(reach * OrbitCamera.pixelsPerMillimetre(in: size) - 175) < 1e-6)
-    }
 }
