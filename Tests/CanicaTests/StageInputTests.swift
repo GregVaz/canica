@@ -100,6 +100,30 @@ import Testing
         #expect(picked.value == [CGPoint(x: 70, y: 5)])
     }
 
+    @Test func aDragThatStartsWhileAClickWaitsCancelsThatClick() async {
+        let picked = Box<[CGPoint]>([])
+        let time = Box(0.0)
+        let input = input { time.value }
+        input.moved(by: .zero)
+        time.value = 0.05
+        input.released(at: CGPoint(x: 5, y: 5)) { picked.value.append($0) }
+        time.value = 0.1
+        input.moved(by: CGSize(width: 30, height: 0))
+        time.value = 0.5
+        await input.waiting?.value
+        #expect(picked.value.isEmpty, "the first click must not pick in the middle of the drag")
+    }
+
+    @Test func leavingTheViewMidDragLeavesNoDraftBehind() {
+        let input = input()
+        input.moved(by: CGSize(width: 40, height: 0))
+        #expect(input.isTurning)
+        input.stop()
+        #expect(!input.isTurning)
+        input.moved(by: CGSize(width: 1, height: 0))
+        #expect(!input.isTurning, "the slop starts over")
+    }
+
     @Test func aDoubleClickGoesHomeAndOpensNothing() async {
         let picked = Box<[CGPoint]>([])
         let time = Box(0.0)

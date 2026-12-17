@@ -35,6 +35,9 @@ import Observation
         pressStart = pressStart ?? now
         travel = max(travel, hypot(translation.width, translation.height))
         guard travel > StageClicks.slop else { return }
+        // A drag has begun: a click still waiting for a second one is no longer a click.
+        waiting?.cancel()
+        clicks = StageClicks()
         stopGoingHome()
         isDragging = true
         var turned = origin ?? camera
@@ -92,6 +95,11 @@ import Observation
     func stop() {
         stopGoingHome()
         waiting?.cancel()
+        clicks = StageClicks()
+        origin = nil
+        travel = 0
+        pressStart = nil
+        isDragging = false
     }
 
     private func stopGoingHome() {
