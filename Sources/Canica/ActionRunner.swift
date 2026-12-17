@@ -12,7 +12,7 @@ struct ActionRunner: Sendable {
     private static let missionControl = "/System/Applications/Mission Control.app/Contents/MacOS/Mission Control"
     private static let arrowKeys: ClosedRange<CGKeyCode> = 123...126
     private static let arrowFlags: CGEventFlags = [.maskSecondaryFn, .maskNumericPad]
-    private static let logger = Logger(subsystem: "dev.canica.Canica", category: "actions")
+    private static let logger = Logger(subsystem: "io.github.gregvaz.canica", category: "actions")
 
     // NX_KEYTYPE_* from IOKit's ev_keymap.h.
     private enum MediaKey {
@@ -75,8 +75,6 @@ struct ActionRunner: Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
-        // Keeps the Process object alive until the child exits, so it is reaped.
-        process.terminationHandler = { _ in }
         do {
             try process.run()
         } catch {

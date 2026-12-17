@@ -26,7 +26,7 @@ struct DeviceTracker {
 @MainActor final class DeviceWatcher: DeviceWatching {
     var onChange: ((MouseModel?) -> Void)?
 
-    private static let logger = Logger(subsystem: "dev.canica.Canica", category: "devices")
+    private static let logger = Logger(subsystem: "io.github.gregvaz.canica", category: "devices")
 
     private var port: IONotificationPortRef?
     private var watched: [io_iterator_t: (model: MouseModel, added: Bool)] = [:]

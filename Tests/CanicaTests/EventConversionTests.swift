@@ -22,7 +22,14 @@ import CanicaCore
     }
 
     private func convert(_ type: CGEventType, _ event: CGEvent, inverted: Bool = false) -> InputEvent? {
-        EventTap.inputEvent(type: type, event: event, isDirectionInverted: inverted)
+        EventTap.inputEvent(type: type, event: event, isDirectionInverted: { inverted })
+    }
+
+    /// How many times the direction was asked for while converting.
+    private func asks(_ type: CGEventType, _ event: CGEvent) -> Int {
+        var count = 0
+        _ = EventTap.inputEvent(type: type, event: event, isDirectionInverted: { count += 1; return false })
+        return count
     }
 
     @Test func buttonNumbersComeFromTheEvent() {
@@ -37,9 +44,24 @@ import CanicaCore
         #expect(convert(.scrollWheel, scroll(horizontal: 3)) == .scroll(horizontal: 3, isContinuous: false))
     }
 
-    @Test func continuousFlagIsReported() {
-        #expect(convert(.scrollWheel, scroll(horizontal: -2, continuous: true))
-            == .scroll(horizontal: -2, isContinuous: true))
+    @Test func continuousScrollIsNotATiltAndNeverReachesTheRouter() {
+        #expect(convert(.scrollWheel, scroll(horizontal: -2, continuous: true)) == nil)
+    }
+
+    @Test func theDirectionIsAskedOnlyForARealTilt() {
+        #expect(asks(.scrollWheel, scroll(horizontal: -2)) == 1)
+
+        #expect(asks(.scrollWheel, scroll(horizontal: -2, continuous: true)) == 0)
+        #expect(asks(.scrollWheel, scroll(horizontal: -2, vertical: 1)) == 0)
+        #expect(asks(.scrollWheel, scroll(vertical: 3)) == 0)
+        #expect(asks(.scrollWheel, scroll()) == 0)
+        let shifted = scroll(horizontal: -2)
+        shifted.flags = .maskShift
+        #expect(asks(.scrollWheel, shifted) == 0)
+        let marked = scroll(horizontal: -2)
+        marked.setIntegerValueField(.eventSourceUserData, value: EventTap.marker)
+        #expect(asks(.scrollWheel, marked) == 0)
+        #expect(asks(.otherMouseDown, mouse(.otherMouseDown, button: 3)) == 0)
     }
 
     @Test func lineDeltaIsUsedWhenFixedPointDeltaIsZero() {

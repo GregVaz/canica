@@ -9,6 +9,7 @@ final class InputRouter: Sendable {
     enum Light: Equatable, Sendable {
         case pressed(Control)
         case released(Control)
+        case allReleased
     }
 
     private struct State {
@@ -24,13 +25,20 @@ final class InputRouter: Sendable {
     private let light: @Sendable (Light) -> Void
 
     init(clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         queue: DispatchQueue = DispatchQueue(label: "dev.canica.actions"),
+         queue: DispatchQueue = DispatchQueue(label: "io.github.gregvaz.canica.actions"),
          runAction: @escaping @Sendable (Action) -> Void,
          light: @escaping @Sendable (Light) -> Void) {
         self.clock = clock
         self.queue = queue
         self.runAction = runAction
         self.light = light
+    }
+
+    /// macOS disabled the tap and some events were lost, maybe a release: turn the lights off.
+    /// The interpreter's press records stay on purpose. A release that does arrive after the gap
+    /// must still mirror its press, and one that never arrives is replaced by the next press.
+    func eventsWereLost() {
+        light(.allReleased)
     }
 
     func update(actions: [Control: Action], isActive: Bool) {

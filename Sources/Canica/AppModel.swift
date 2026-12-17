@@ -6,6 +6,8 @@ import Observation
 @MainActor @Observable final class AppModel {
     private(set) var connectedMouse: MouseModel?
     private(set) var hasPermission: Bool
+    /// False while the permission is missing, or granted but macOS refused the tap (a stale grant).
+    private(set) var isListening = false
     private(set) var litControls: Set<Control> = []
     /// Why the last save failed. The change stays in memory.
     var saveError: String?
@@ -22,19 +24,18 @@ import Observation
 
     @ObservationIgnored private var settings: Settings
     @ObservationIgnored private let store: SettingsStore
-    @ObservationIgnored private let makeTap: (@escaping @Sendable (InputEvent) -> Bool) -> any EventTapping
+    @ObservationIgnored private let makeTap: (@escaping @Sendable (InputEvent) -> Bool, @escaping @Sendable () -> Void) -> any EventTapping
     @ObservationIgnored private let watcher: any DeviceWatching
     @ObservationIgnored private let isTrusted: @MainActor () -> Bool
     @ObservationIgnored private let runAction: @Sendable (Action) -> Void
     @ObservationIgnored private let tiltLightDuration: Duration
     @ObservationIgnored private var router: InputRouter?
     @ObservationIgnored private var tap: (any EventTapping)?
-    @ObservationIgnored private var tapIsRunning = false
     @ObservationIgnored private var tiltTimers: [Control: Task<Void, Never>] = [:]
     @ObservationIgnored private var permissionPoll: Task<Void, Never>?
 
     init(store: SettingsStore,
-         makeTap: @escaping (@escaping @Sendable (InputEvent) -> Bool) -> any EventTapping,
+         makeTap: @escaping (@escaping @Sendable (InputEvent) -> Bool, @escaping @Sendable () -> Void) -> any EventTapping,
          watcher: any DeviceWatching,
          isTrusted: @escaping @MainActor () -> Bool,
          runAction: @escaping @Sendable (Action) -> Void,
@@ -55,7 +56,7 @@ import Observation
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Canica", isDirectory: true)
         self.init(store: SettingsStore(fileURL: folder.appendingPathComponent("config.json")),
-                  makeTap: { EventTap(handler: $0) },
+                  makeTap: { EventTap(handler: $0, onInterrupted: $1) },
                   watcher: DeviceWatcher(),
                   // The plain check: the variant with a prompt would open the system dialog.
                   isTrusted: { AXIsProcessTrusted() },
@@ -99,7 +100,13 @@ import Observation
                 }
             })
         self.router = router
-        tap = makeTap { router.handle($0) }
+        tap = makeTap({ router.handle($0) }, { [weak self] in
+            router.eventsWereLost()
+            // The permission may be the reason: do not wait for the next poll.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.refreshPermission() }
+            }
+        })
         watcher.onChange = { [weak self] mouse in self?.mouseChanged(mouse) }
         watcher.start()
         refreshPermission()
@@ -122,13 +129,13 @@ import Observation
             hasPermission = granted
             if !granted {
                 tap?.stop()
-                tapIsRunning = false
+                isListening = false
                 clearLights()
             }
             updateRouter()
         }
-        if granted, !tapIsRunning, let tap {
-            tapIsRunning = tap.start()
+        if granted, !isListening, let tap {
+            isListening = tap.start()
         }
     }
 
@@ -150,6 +157,8 @@ import Observation
 
     func apply(_ light: InputRouter.Light) {
         switch light {
+        case .allReleased:
+            clearLights()
         case .pressed(let control):
             litControls.insert(control)
             guard control == .tiltLeft || control == .tiltRight else { return }

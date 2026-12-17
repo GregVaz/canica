@@ -9,6 +9,7 @@ private final class FakeTap: EventTapping, @unchecked Sendable {
     var starts = 0
     var stops = 0
     var handler: (@Sendable (InputEvent) -> Bool)?
+    var interrupted: (@Sendable () -> Void)?
     init(startResults: [Bool]) { self.startResults = startResults }
     func start() -> Bool {
         starts += 1
@@ -51,7 +52,7 @@ private final class Ran: Sendable {
         let ran = ran
         model = AppModel(
             store: store ?? SettingsStore(fileURL: folder.appendingPathComponent("config.json")),
-            makeTap: { handler in tap.handler = handler; return tap },
+            makeTap: { handler, interrupted in tap.handler = handler; tap.interrupted = interrupted; return tap },
             watcher: watcher,
             isTrusted: { flag.value },
             runAction: { action in ran.actions.withLock { $0.append(action) } },
@@ -105,6 +106,46 @@ private final class Ran: Sendable {
         harness.model.refreshPermission()
         #expect(!harness.model.hasPermission)
         #expect(harness.tap.stops == 1)
+        #expect(harness.model.litControls.isEmpty)
+    }
+
+    @Test func grantedPermissionWithATapThatFailsIsNotListeningUntilARetryWorks() {
+        let harness = Harness(tapStarts: [false, true])
+        harness.model.start()
+        #expect(harness.model.hasPermission)
+        #expect(!harness.model.isListening)
+        harness.model.refreshPermission()
+        #expect(harness.model.isListening)
+    }
+
+    @Test func withdrawnPermissionIsNotListening() {
+        let harness = Harness()
+        harness.model.start()
+        #expect(harness.model.isListening)
+        harness.trusted.value = false
+        harness.model.refreshPermission()
+        #expect(!harness.model.isListening)
+    }
+
+    @Test func anInterruptedTapTurnsLightsOffAndChecksThePermissionAtOnce() async throws {
+        let harness = Harness()
+        harness.startConnected()
+        harness.model.apply(.pressed(.back))
+        harness.trusted.value = false
+        let interrupted = try #require(harness.tap.interrupted)
+        interrupted()
+        await waitUntil { !harness.model.hasPermission }
+        #expect(!harness.model.hasPermission)
+        #expect(harness.model.litControls.isEmpty)
+        #expect(harness.tap.stops == 1)
+    }
+
+    @Test func allReleasedTurnsEveryLightOff() {
+        let harness = Harness()
+        harness.startConnected()
+        harness.model.apply(.pressed(.back))
+        harness.model.apply(.pressed(.tiltLeft))
+        harness.model.apply(.allReleased)
         #expect(harness.model.litControls.isEmpty)
     }
 

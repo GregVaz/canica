@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CanicaCore
 @preconcurrency import CoreFoundation
 import os
@@ -19,13 +20,17 @@ final class EventTap: EventTapping {
         | (1 << CGEventType.otherMouseUp.rawValue)
         | (1 << CGEventType.scrollWheel.rawValue)
 
-    private static let logger = Logger(subsystem: "dev.canica.Canica", category: "tap")
+    private static let logger = Logger(subsystem: "io.github.gregvaz.canica", category: "tap")
 
     /// Shared with the tap thread. `port` is set before the thread starts and never changes.
     private final class Context: @unchecked Sendable {
         let handler: @Sendable (InputEvent) -> Bool
+        let onInterrupted: @Sendable () -> Void
         var port: CFMachPort?
-        init(handler: @escaping @Sendable (InputEvent) -> Bool) { self.handler = handler }
+        init(handler: @escaping @Sendable (InputEvent) -> Bool, onInterrupted: @escaping @Sendable () -> Void) {
+            self.handler = handler
+            self.onInterrupted = onInterrupted
+        }
     }
 
     private struct Running {
@@ -36,10 +41,13 @@ final class EventTap: EventTapping {
     }
 
     private let handler: @Sendable (InputEvent) -> Bool
+    private let onInterrupted: @Sendable () -> Void
     private var running: Running?
 
-    init(handler: @escaping @Sendable (InputEvent) -> Bool) {
+    /// `onInterrupted` runs on the tap thread when macOS disabled the tap: events were lost.
+    init(handler: @escaping @Sendable (InputEvent) -> Bool, onInterrupted: @escaping @Sendable () -> Void) {
         self.handler = handler
+        self.onInterrupted = onInterrupted
     }
 
     deinit { stop() }
@@ -47,7 +55,7 @@ final class EventTap: EventTapping {
     /// False if macOS refused the tap, typically because Accessibility is not granted.
     func start() -> Bool {
         guard running == nil else { return true }
-        let context = Context(handler: handler)
+        let context = Context(handler: handler, onInterrupted: onInterrupted)
         let refcon = Unmanaged.passRetained(context).toOpaque()
         guard let port = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -74,7 +82,7 @@ final class EventTap: EventTapping {
             CFRunLoopRemoveSource(runLoop, source, .commonModes)
             finished.signal()
         }
-        thread.name = "dev.canica.event-tap"
+        thread.name = "io.github.gregvaz.canica.event-tap"
         thread.qualityOfService = .userInteractive
         thread.start()
         ready.wait()
@@ -103,17 +111,14 @@ final class EventTap: EventTapping {
         let context = Unmanaged<Context>.fromOpaque(refcon).takeUnretainedValue()
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let port = context.port { CGEvent.tapEnable(tap: port, enable: true) }
+            // A withdrawn permission must not be undone by enabling the tap again.
+            if AXIsProcessTrusted(), let port = context.port { CGEvent.tapEnable(tap: port, enable: true) }
+            context.onInterrupted()
             return Unmanaged.passUnretained(event)
-        case .scrollWheel:
-            // NSEvent(cgEvent:) copies the data, so it is safe off the main thread.
-            let inverted = isDirectionInverted(event)
-            guard let input = inputEvent(type: type, event: event, isDirectionInverted: inverted) else {
-                return Unmanaged.passUnretained(event)
-            }
-            return context.handler(input) ? nil : Unmanaged.passUnretained(event)
         default:
-            guard let input = inputEvent(type: type, event: event, isDirectionInverted: false) else {
+            // NSEvent(cgEvent:) copies the data, so it is safe off the main thread.
+            guard let input = inputEvent(type: type, event: event,
+                                         isDirectionInverted: { isDirectionInverted(event) }) else {
                 return Unmanaged.passUnretained(event)
             }
             return context.handler(input) ? nil : Unmanaged.passUnretained(event)
@@ -126,7 +131,9 @@ final class EventTap: EventTapping {
 
     /// nil for anything Canica must leave alone: its own events, other event types, and scrolls
     /// that are not a pure horizontal tilt (macOS turns Shift plus the wheel into horizontal scroll).
-    static func inputEvent(type: CGEventType, event: CGEvent, isDirectionInverted: Bool) -> InputEvent? {
+    /// `isDirectionInverted` is asked only for a real tilt: building the NSEvent costs too much for
+    /// the trackpad and vertical scrolling, which are most scroll events.
+    static func inputEvent(type: CGEventType, event: CGEvent, isDirectionInverted: () -> Bool) -> InputEvent? {
         guard event.getIntegerValueField(.eventSourceUserData) != marker else { return nil }
         switch type {
         case .otherMouseDown:
@@ -138,8 +145,8 @@ final class EventTap: EventTapping {
             let vertical = delta(event, fixedPoint: .scrollWheelEventFixedPtDeltaAxis1, line: .scrollWheelEventDeltaAxis1)
             guard vertical == 0 else { return nil }
             let horizontal = delta(event, fixedPoint: .scrollWheelEventFixedPtDeltaAxis2, line: .scrollWheelEventDeltaAxis2)
-            let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
-            return .scroll(horizontal: isDirectionInverted ? -horizontal : horizontal, isContinuous: isContinuous)
+            guard horizontal != 0, event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 else { return nil }
+            return .scroll(horizontal: isDirectionInverted() ? -horizontal : horizontal, isContinuous: false)
         default:
             return nil
         }

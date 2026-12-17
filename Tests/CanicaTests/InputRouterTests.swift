@@ -128,4 +128,29 @@ private final class Recorder: Sendable {
         router.update(actions: [.back: .mute], isActive: true)
         #expect(router.handle(.buttonDown(3)))
     }
+
+    @Test func lostEventsTurnEveryLightOff() {
+        let router = makeRouter()
+        router.eventsWereLost()
+        #expect(recorder.lights.withLock { $0 } == [.allReleased])
+    }
+
+    @Test func aReleaseAfterLostEventsStillMirrorsItsPress() {
+        let router = makeRouter()
+        router.update(actions: [.back: .mute], isActive: true)
+        #expect(router.handle(.buttonDown(3)))
+        router.eventsWereLost()
+        #expect(router.handle(.buttonUp(3)))
+    }
+
+    @Test func aPressAfterLostEventsReplacesTheOldRecord() {
+        let router = makeRouter()
+        router.update(actions: [.back: .mute], isActive: true)
+        #expect(router.handle(.buttonDown(3)))
+        router.eventsWereLost()
+        router.update(actions: [:], isActive: true)
+        #expect(!router.handle(.buttonDown(3)))
+        router.update(actions: [.back: .mute], isActive: true)
+        #expect(!router.handle(.buttonUp(3)))
+    }
 }
