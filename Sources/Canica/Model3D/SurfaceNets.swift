@@ -19,9 +19,11 @@ struct MeshData: Sendable {
 /// not show.
 enum SurfaceNets {
     /// - Parameters:
+    ///   - normalStep: How far apart the samples are that give the normals. A field made of grids has a facet
+    ///     in every cell, and a step of about a cell smooths them out.
     ///   - lower, upper: The box to sample, in millimetres. The surface must stay inside it.
     ///   - voxel: Size of a grid cell.
-    static func mesh(of field: @escaping Field, lower: Vec3, upper: Vec3, voxel: Float) -> MeshData {
+    static func mesh(of field: @escaping Field, lower: Vec3, upper: Vec3, voxel: Float, normalStep: Float = 0.12) -> MeshData {
         let span = (upper - lower) / voxel
         let nx = Int(span.x.rounded(.up)) + 2, ny = Int(span.y.rounded(.up)) + 2, nz = Int(span.z.rounded(.up)) + 2
         // The grids are the big transients of building a mesh: in page memory, they go back to the system when done.
@@ -93,7 +95,7 @@ enum SurfaceNets {
             }
         }
 
-        let (moved, normals) = refine(positions, with: field, voxel: voxel)
+        let (moved, normals) = refine(positions, with: field, voxel: voxel, normalStep: normalStep)
 
         // Keep only the vertices that a triangle uses, in the order they first appear.
         let remap = Slab<Int32>(count: positions.count)
@@ -136,7 +138,7 @@ enum SurfaceNets {
     }
 
     /// Moves each vertex onto the surface and reads its normal from the field.
-    private static func refine(_ positions: PageBuffer<Vec3>, with field: @escaping Field, voxel: Float) -> (Slab<Vec3>, Slab<Vec3>) {
+    private static func refine(_ positions: PageBuffer<Vec3>, with field: @escaping Field, voxel: Float, normalStep: Float) -> (Slab<Vec3>, Slab<Vec3>) {
         let count = positions.count, source = positions.slab
         let moved = Slab<Vec3>(count: count), normals = Slab<Vec3>(count: count)
         let chunk = 2048
@@ -147,10 +149,10 @@ enum SurfaceNets {
                     let distance = field(p)
                     // Never move further than a cell: near creases the field is not a true distance.
                     let step = min(max(distance, -voxel), voxel)
-                    p -= SDF.normal(of: field, at: p) * step * 0.9
+                    p -= SDF.normal(of: field, at: p, epsilon: normalStep) * step * 0.9
                 }
                 moved[index] = p
-                normals[index] = SDF.normal(of: field, at: p)
+                normals[index] = SDF.normal(of: field, at: p, epsilon: normalStep)
             }
         }
         return (moved, normals)

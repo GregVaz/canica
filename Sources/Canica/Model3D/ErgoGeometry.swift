@@ -29,7 +29,7 @@ enum ErgoGeometry {
         // The plates and the keys lie on the body as it is without the gap around the plates.
         let surface = shape.body(carvingGaps: false)
         let jobs: [(ErgoPart, @Sendable () -> MeshData)] = [
-            (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel) }),
+            (.body, { SurfaceNets.mesh(of: body, lower: Vec3(-62, -1, -8), upper: Vec3(58, 60, 140), voxel: voxel, normalStep: 0.5) }),
             (.leftPlate, { shell(shape, surface, ErgoLayout.leftPlate, lift: 0.6, voxel: voxel * 0.7) }),
             (.rightPlate, { shell(shape, surface, ErgoLayout.rightPlate, lift: 0.6, voxel: voxel * 0.7) }),
             (.forwardKey, { shell(shape, surface, ErgoLayout.forwardKey, lift: 1.5, voxel: voxel * 0.5, followsSurface: true) }),
@@ -111,7 +111,7 @@ enum ErgoGeometry {
         let margin: Float = 1.5
         return SurfaceNets.mesh(of: field,
                                 lower: Vec3(region.lower.x - margin, max(region.lowest - 1, -1), region.lower.y - margin),
-                                upper: Vec3(region.upper.x + margin, 62, region.upper.y + margin), voxel: voxel)
+                                upper: Vec3(region.upper.x + margin, 62, region.upper.y + margin), voxel: voxel, normalStep: 0.35)
     }
 }
 

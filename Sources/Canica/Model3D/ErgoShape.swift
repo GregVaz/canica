@@ -63,7 +63,7 @@ struct ErgoShape: Sendable {
                 let near = plates.value(at: Vec2(p.x, p.z))
                 guard near < 2, d > -4 else { return d }
                 // The plates sit in a shallow pocket a little wider than they are: a thin dark gap shows around them.
-                let carve = max(near - 0.9, -2.8 - d)
+                let carve = max(near - 1.3, -2.8 - d)
                 return SDF.smoothMax(d, -carve, 0.4)
             }
         } else {
