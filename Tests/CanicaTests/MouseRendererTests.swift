@@ -106,6 +106,22 @@ import Testing
         #expect(strongest > 20 && strongest < 130, "subtle, not a dark patch: \(strongest)")
     }
 
+    @Test func theShadowFadesToNothingBeforeTheEdgeOfThePicture() async throws {
+        let renderer = renderer()
+        // The stage of the window at 900x620 and at 760x540, in pixels at 2x.
+        for size in [CGSize(width: 860, height: 954), CGSize(width: 584, height: 680)] {
+            for camera in [OrbitCamera.start, OrbitCamera(yaw: -1.2, pitch: 0.4), OrbitCamera(yaw: 2.5, pitch: 1.2)] {
+                let image = try #require(await renderer.render(request(camera, size: size)))
+                let pixels = try bytes(image)
+                let width = image.width, height = image.height
+                var strongest = 0
+                for x in 0..<width { strongest = max(strongest, Int(pixels[x * 4 + 3]), Int(pixels[((height - 1) * width + x) * 4 + 3])) }
+                for y in 0..<height { strongest = max(strongest, Int(pixels[y * width * 4 + 3]), Int(pixels[(y * width + width - 1) * 4 + 3])) }
+                #expect(strongest == 0, "\(camera) \(size): alpha \(strongest) at the border")
+            }
+        }
+    }
+
     @Test func aDraftOfALargeWindowHasFewerPixelsButTheSameShape() async throws {
         let renderer = renderer()
         var large = request(.start, size: CGSize(width: 2400, height: 1800))

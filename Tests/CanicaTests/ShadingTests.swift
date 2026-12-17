@@ -11,7 +11,7 @@ import Testing
         let camera = OrbitCamera.start
         let basis = camera.basis
         let projection = Projection(eye: camera.eye.floats, right: basis.right.floats, up: basis.up.floats, forward: basis.forward.floats,
-                                    focal: 1000, centre: .zero, near: 20)
+                                    focal: 1000, centre: Vec2(1000, 1000), near: 20)
         return Lighting(projection: projection, dark: dark, ballCentre: ErgoShape.ballCenter, shadowCentre: Vec2(2, 66), shadowRadii: Vec2(64, 88))
     }
 

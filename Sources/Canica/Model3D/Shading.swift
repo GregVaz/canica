@@ -34,9 +34,11 @@ struct Lighting: Sendable {
     var shadowRadii: Vec2
     var shadowStrength: Float
     var ballCentre: Vec3
+    var projection: Projection
 
     init(projection: Projection, dark: Bool, ballCentre: Vec3, shadowCentre: Vec2, shadowRadii: Vec2) {
         eye = projection.eye
+        self.projection = projection
         cameraRight = projection.right
         cameraUp = projection.up
         cameraBack = -projection.forward
@@ -160,7 +162,19 @@ enum Shading {
         let dz = (point.z - lighting.shadowCentre.y) / lighting.shadowRadii.y
         let r = (dx * dx + dz * dz).squareRoot()
         let falloff = 1 - smoothStep(0.35, 1.0, r)
-        return SIMD4(0, 0, 0, lighting.shadowStrength * falloff * falloff)
+        return SIMD4(0, 0, 0, lighting.shadowStrength * falloff * falloff * edgeFade(of: point, lighting.projection))
+    }
+
+    /// 1 inside the picture, falling to 0 at its border, so a shadow that reaches the border is never cut off.
+    private static func edgeFade(of point: Vec3, _ projection: Projection) -> Float {
+        let offset = point - projection.eye
+        let depth = simd_dot(offset, projection.forward)
+        guard depth > projection.near else { return 0 }
+        let x = projection.centre.x + simd_dot(offset, projection.right) * projection.focal / depth
+        let y = projection.centre.y - simd_dot(offset, projection.up) * projection.focal / depth
+        let reach = min(projection.centre.x, projection.centre.y) * 0.25
+        let inside = min(min(x, 2 * projection.centre.x - x), min(y, 2 * projection.centre.y - y))
+        return smoothStep(0, reach, inside)
     }
 
     // MARK: Studio
