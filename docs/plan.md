@@ -142,9 +142,9 @@ Rules the tests pin:
 
 Steps:
 
-- [ ] Write the tests for each rule, one behavior per test, and watch them fail.
-- [ ] Implement the files until `swift test` passes.
-- [ ] Commit: `feat(core): add controls, actions and event decisions`.
+- [x] Write the tests for each rule, one behavior per test, and watch them fail.
+- [x] Implement the files until `swift test` passes.
+- [x] Commit: `feat(core): add controls, actions and event decisions`.
 
 ## Task 2: macOS integration
 
@@ -176,26 +176,26 @@ struct ActionRunner { func run(_ action: Action) }
 - `AppModel` notices the Accessibility permission without a restart, and stops the tap if it is withdrawn.
 - `CanicaApp.swift` starts as a minimal menu bar item with a quit command, enough to run the app. Task 3 completes it.
 
-- [ ] Implement, build without warnings, commit: `feat(app): connect the event tap, device detection and actions`.
+- [x] Implement, build without warnings, commit: `feat(app): connect the event tap, device detection and actions`.
 
 ## Task 3: Interface
 
-- [ ] Without permission, the window explains why it is needed and opens the Accessibility settings.
-- [ ] Window with connection state, permission notice, model area, labels and action picker, in English and Spanish.
-- [ ] Menu bar item: state, pause, open window, open at login (`SMAppService`), quit.
-- [ ] Shortcut recorder that accepts a key with at least one modifier, or a function key alone. Escape cancels.
-- [ ] `scripts/build-app.sh` builds `dist/Canica.app` with `LSUIElement`, ad hoc signed unless `CANICA_SIGN_IDENTITY` is set.
-- [ ] CI builds and tests, with actions pinned by commit hash and read-only permissions.
-- [ ] Commit: `feat(app): add the window, menu bar item and app bundle`.
+- [x] Without permission, the window explains why it is needed and opens the Accessibility settings.
+- [x] Window with connection state, permission notice, model area, labels and action picker, in English and Spanish.
+- [x] Menu bar item: state, pause, open window, open at login (`SMAppService`), quit.
+- [x] Shortcut recorder that accepts a key with at least one modifier, or a function key alone. Escape cancels.
+- [x] `scripts/build-app.sh` builds `dist/Canica.app` with `LSUIElement`, ad hoc signed unless `CANICA_SIGN_IDENTITY` is set.
+- [x] CI builds and tests, with actions pinned by commit hash and read-only permissions.
+- [x] Commit: `feat(app): add the window, menu bar item and app bundle`.
 
 ## Task 4: 3D model
 
-- [ ] Generate the MX Ergo body, ball, wheel and buttons in code. Each control is its own set of triangles with its own material, so it can light up and be clicked (hit testing is done on the projected shapes).
-- [ ] Add `OrbitCamera.project(_ point: SIMD3<Double>, in size: CGSize) -> CGPoint` to the core, with tests. Project each control's position to the view with it, and draw a line from it to its label.
-- [ ] Drag turns the model within the limits of `OrbitCamera`. Reduce Motion turns off the light animation.
-- [ ] Draw with our own CPU rasterizer (banded visibility buffer, supersampling in linear light), not RealityKit: it measured 470 MB open and 280 MB after closing, against about 50 MB and 5 MB. Frame buffers and the mesh are page memory, released when the window closes.
-- [ ] Render to an image and compare it with the real mouse before accepting it.
-- [ ] Commit: `feat(app): show the MX Ergo in 3D`.
+- [x] Generate the MX Ergo body, ball, wheel and buttons in code. Each control is its own set of triangles with its own material, so it can light up and be clicked (hit testing is done on the projected shapes).
+- [x] Add `OrbitCamera.project(_ point: SIMD3<Double>, in size: CGSize) -> CGPoint` to the core, with tests. Project each control's position to the view with it, and draw a line from it to its label.
+- [x] Drag turns the model within the limits of `OrbitCamera`. Reduce Motion turns off the light animation.
+- [x] Draw with our own CPU rasterizer (banded visibility buffer, supersampling in linear light), not RealityKit: it measured 470 MB open and 280 MB after closing, against about 50 MB and 5 MB. Frame buffers and the mesh are page memory, released when the window closes.
+- [x] Render to an image and compare it with the real mouse before accepting it.
+- [x] Commit: `feat(app): show the MX Ergo in 3D`.
 
 ## Still to confirm on the real mouse
 
